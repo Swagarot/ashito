@@ -1,0 +1,88 @@
+# TripSync (self-hosted)
+
+> Working name: the app will be renamed before its first public release.
+
+A map-first trip planner you host yourself: plan trips day by day, keep ideas,
+expenses (split between travellers), a checklist, lodgings and photos, and
+share a trip with others. It's an installable web app (PWA) that keeps working
+offline and syncs when you're back online.
+
+Everything runs as two containers: the app server (frontend + API in one
+image) and PostgreSQL.
+
+## Install
+
+Needs Docker with the Compose plugin.
+
+```sh
+git clone <this repo> tripsync && cd tripsync
+cp example.env .env        # then set DB_PASSWORD (any long random string)
+docker compose up -d       # builds the image the first time
+```
+
+Open http://localhost:8080 and register the first account.
+
+What you get:
+
+| Container | What it does |
+|---|---|
+| `tripsync_server` | Serves the app and the API on port 8080, runs database migrations on start |
+| `tripsync_postgres` | PostgreSQL 18; data in `DB_DATA_LOCATION` |
+
+## Data and backups
+
+| Setting in `.env` | Holds |
+|---|---|
+| `UPLOAD_LOCATION` (default `./library`) | Photos (`photos/<id>/full.jpg`, `thumb.jpg`) and the generated `secret_key` |
+| `DB_DATA_LOCATION` (default `./postgres`) | The database files |
+
+To back up, save a database dump plus the upload folder:
+
+```sh
+docker exec tripsync_postgres pg_dump -U tripsync tripsync > tripsync.sql
+```
+
+Don't copy the raw `postgres` folder while the database is running.
+
+## Settings
+
+All in `.env` (see `example.env` for every option):
+
+- `PORT`: the port the app is served on (default 8080).
+- `ORS_API_KEY`: real routes and travel times between stops
+  ([openrouteservice.org](https://openrouteservice.org), free). Without it,
+  stops are joined by straight lines.
+- `JWT_SECRET_KEY`: signs logins and photo links. Left empty, one is
+  generated on first start and kept in `UPLOAD_LOCATION/secret_key`.
+- `TRUSTED_PROXIES`: set to `1` when a reverse proxy (Caddy, nginx, Traefik)
+  is in front, so the login rate limit sees real client IPs. Leave `0` when
+  the app is reached directly.
+- `TRUST_CF_CONNECTING_IP`: `true` only behind a Cloudflare Tunnel.
+
+Offline use and installing the app need HTTPS (or `localhost`): put it behind
+a reverse proxy with a certificate, or a tunnel, to use it from your phone.
+
+## Update
+
+```sh
+git pull
+docker compose up -d --build
+```
+
+Migrations run automatically on start.
+
+## Development
+
+| Path | What |
+|---|---|
+| `backend/` | Flask API, tests, migrations ([backend/README.md](backend/README.md)) |
+| `frontend/` | React (Vite) PWA ([frontend/README.md](frontend/README.md)) |
+| `Dockerfile` | Builds the frontend, then the Python image that serves it and the API |
+| `docker/entrypoint.sh` | Startup: data folder ownership, secret key, migrations, server |
+| `docker-compose.yml`, `example.env` | The self-hosted stack |
+
+```sh
+cd backend && python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt
+.venv/Scripts/python -m pytest      # in-memory SQLite
+cd ../frontend && npm ci && npm test && npm run dev   # :5173, proxies /api to :5000
+```

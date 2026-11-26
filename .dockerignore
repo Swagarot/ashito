@@ -1,0 +1,13 @@
+.git
+.env
+library
+postgres
+**/node_modules
+**/dist
+**/__pycache__
+**/*.pyc
+**/.venv
+**/.pytest_cache
+backend/tests
+backend/instance
+backend/*.db

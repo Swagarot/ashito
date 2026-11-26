@@ -1,0 +1,46 @@
+# One image with everything the app needs except the database:
+# the built frontend, the Flask API, and the startup script.
+# Build: docker compose build   (or: docker build -t tripsync-aio .)
+
+# ---- Stage 1: build the frontend (plain HTML/CSS/JS in /src/dist) ----
+FROM node:24-alpine AS frontend
+WORKDIR /src
+# Dependencies first: this layer is only rebuilt when the lockfile changes.
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ .
+RUN npm run build
+
+# ---- Stage 2: the server ----
+FROM python:3.11-slim
+WORKDIR /app
+
+# The app's own user; the startup script drops to it (see docker/entrypoint.sh).
+RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin tripsync
+
+COPY backend/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY backend/ .
+COPY --from=frontend /src/dist /app/static
+# Gzip copies of the frontend files, served by WhiteNoise when the browser
+# accepts them (the main JS file: ~375 kB -> ~120 kB).
+RUN python -m whitenoise.compress --no-brotli /app/static
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+ENV FLASK_APP=app.py \
+    STATIC_DIR=/app/static \
+    DATA_DIR=/data \
+    PHOTOS_DIR=/data \
+    PYTHONUNBUFFERED=1
+
+EXPOSE 8080
+# "Ready" = the app answers and the database is reachable.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health/ready', timeout=4)"
+
+ENTRYPOINT ["entrypoint.sh"]
+# One worker on purpose: rate-limit counters and metrics live in process
+# memory. Threads handle concurrent requests.
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "1", "--threads", "4", "--access-logfile", "-", "wsgi:app"]
