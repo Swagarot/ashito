@@ -2,6 +2,7 @@
 .env
 library
 postgres
+backups
 **/node_modules
 **/dist
 **/__pycache__

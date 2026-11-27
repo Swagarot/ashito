@@ -34,11 +34,36 @@ What you get:
 | `UPLOAD_LOCATION` (default `./library`) | Photos (`photos/<id>/full.jpg`, `thumb.jpg`) and the generated `secret_key` |
 | `DB_DATA_LOCATION` (default `./postgres`) | The database files |
 
-To back up, save a database dump plus the upload folder:
+### Backups
 
 ```sh
-docker exec ashito_postgres pg_dump -U ashito ashito > ashito.sql
+scripts/backup.sh                     # writes backups/ashito-backup-<UTC time>.tar
+scripts/backup.sh /mnt/nas/ashito --keep 14   # another folder, keep the newest 14
 ```
+
+One file holds everything: a database dump, the upload folder (photos and
+`secret_key`), and an `info.txt`. It's safe to run while the app is in use.
+On Windows, run the scripts in Git Bash.
+
+To back up every night at 3:00, add a cron job (`crontab -e`):
+
+```sh
+0 3 * * * /path/to/ashito/scripts/backup.sh /path/to/backups --keep 14 >/dev/null
+```
+
+Keep a copy somewhere other than this machine.
+
+### Restore
+
+```sh
+scripts/restore.sh backups/ashito-backup-20261127-030000.tar
+```
+
+This replaces all current data with the backup. It asks first, and saves the
+current state into `backups/` before changing anything. A backup from an
+older version is fine: the server upgrades the database when it starts. To
+move to a new machine, install Ashito there, `docker compose up -d`, then
+restore.
 
 Don't copy the raw `postgres` folder while the database is running.
 
@@ -63,6 +88,7 @@ a reverse proxy with a certificate, or a tunnel, to use it from your phone.
 ## Update
 
 ```sh
+scripts/backup.sh
 git pull
 docker compose up -d --build
 ```
@@ -78,6 +104,7 @@ Migrations run automatically on start.
 | `Dockerfile` | Builds the frontend, then the Python image that serves it and the API |
 | `docker/entrypoint.sh` | Startup: data folder ownership, secret key, migrations, server |
 | `docker-compose.yml`, `example.env` | The self-hosted stack |
+| `scripts/` | `backup.sh` and `restore.sh` |
 
 ```sh
 cd backend && python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt

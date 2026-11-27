@@ -48,7 +48,8 @@ Verified 2026-11-26 on Docker Desktop: build, first start on empty folders
 (chown, key generated, all migrations, healthy), register / trip / photo
 upload and signed photo read, SPA fallback, gzip, cache headers, restart keeps
 data and key, gunicorn runs as uid 10001. Tests: backend 243 + flake8,
-frontend 66 + lint.
+frontend 66 + lint. Re-verified the same way after the rename on 2026-11-27
+(DB user and name `ashito`, `/api/metrics` 404).
 
 ## Rules
 
@@ -82,5 +83,9 @@ frontend 66 + lint.
    street-racing style (bold italic type, speed lines, one strong accent
    color), inspired by the genre, never copying a specific anime's logo or
    art. UI pass after the AI basics.
-4. Open ideas: a published image (registry + CI), a backup command or
-   sidecar.
+4. **Done (2026-11-27):** `scripts/backup.sh` / `restore.sh` (one tar:
+   `pg_dump -Fc`, the `/data` folder, `info.txt` with the migration
+   revision; `--keep N`; restore asks, takes a safety backup first, then
+   `dropdb`/`createdb` + `pg_restore` and a one-off container for `/data`).
+   Tested round trip, retention, cancel, bad file; shellcheck clean.
+5. Open ideas: a published image (registry + CI).

@@ -2,6 +2,7 @@
 .env
 library/
 postgres/
+backups/
 
 # Python
 __pycache__/
