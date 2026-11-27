@@ -2390,3 +2390,32 @@ button.ai-fab:hover:not(:disabled) {
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent);
   }
 }
+
+/* The AI's planning notes for the trip, at the top of the AI panel. */
+.ai-notes {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 0.875rem;
+}
+.ai-notes summary {
+  cursor: pointer;
+  padding: 6px 10px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ai-notes-body {
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: 0 12px 10px;
+}
+.ai-notes-body > * + * {
+  margin-top: 6px;
+}
+.ai-notes-body h3 {
+  font-size: 0.9rem;
+}
+.ai-notes-body ul,
+.ai-notes-body ol {
+  padding-left: 18px;
+}

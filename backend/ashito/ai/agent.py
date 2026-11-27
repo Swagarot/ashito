@@ -52,6 +52,7 @@ How to work:
 - Plan days people enjoy: not too many stops, nearby places together, sensible times, travel between them in mind.
 - If something important is unclear (dates, pace, interests), ask one short question instead of guessing.
 - Deleting something the user made asks them first. That is normal; carry on with their answer.
+- Keep your planning notes current with save_notes: the user's wishes, decisions, what's done and what's next. Earlier parts of a long conversation can be left out; the notes and the trip are what you'll still have, so update them whenever you learn something or finish part of the plan, and before your final reply.
 - When you're done, reply in a few sentences: what you changed and anything worth checking. Reply in the user's language."""  # noqa: E501
 
 
@@ -173,7 +174,8 @@ def chat(provider, session):
     if provider.name != "anthropic":
         # Local models have small contexts. (Anthropic's history must go back
         # unchanged: its thinking blocks are checked, and its context is 1M.)
-        messages = shorten(messages)
+        budget = context_chars(getattr(provider, "num_ctx", None) or current_app.config.get("AI_NUM_CTX"))
+        messages = fit(shorten(messages), budget, fresh_state(session))
     while True:
         try:
             return provider.chat(system_prompt(), messages, tools_for(session))
@@ -230,6 +232,42 @@ def shorten(messages, keep=KEEP_FULL_RESULTS):
                                                               m.content))
         out.append(m)
     return out
+
+
+def context_chars(num_ctx):
+    """Characters of history that fit: ~3 characters a token, with room left
+    for the system prompt, the tool list and the answer."""
+    return max(int((num_ctx or 16384) * 3 * 0.6) - 6000, 4000)
+
+
+def fresh_state(session):
+    trip = db.session.get(Trip, session.trip_id) if session.trip_id else None
+    return f"<trip>\n{overview(trip)}\n</trip>"
+
+
+LEFT_OUT = ("(Earlier parts of this conversation were left out to fit your memory. The trip and your planning "
+            "notes below are up to date: carry on from them.)\n")
+
+
+def fit(messages, max_chars, state):
+    """The history, cut to `max_chars` when it's longer: the newest user
+    message, with the trip's CURRENT state and notes in place of the one it
+    was sent with, plus as many of this turn's latest steps as fit. Cut only
+    before an assistant message, so every tool result keeps its call."""
+    size = lambda ms: sum(len(m.content) + 200 * len(m.tool_calls) for m in ms)  # noqa: E731
+    if size(messages) <= max_chars:
+        return messages
+    last_user = max((i for i, m in enumerate(messages) if m.role == "user"), default=None)
+    if last_user is None:
+        return messages
+    head = messages[last_user]
+    head = dataclasses.replace(head, content=LEFT_OUT + TRIP_BLOCK.sub(lambda _: state, head.content, count=1))
+    rest = messages[last_user + 1:]
+    starts = [i for i, m in enumerate(rest) if m.role == "assistant"] + [len(rest)]
+    for cut in starts:
+        if size([head] + rest[cut:]) <= max_chars:
+            return [head] + rest[cut:]
+    return [head]
 
 
 def summary_of(content):

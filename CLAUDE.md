@@ -129,6 +129,20 @@ frontend 66 + lint. Re-verified the same way after the rename on 2026-11-27
      dashed pins for its last search, a glow on rows it just wrote; the map
      glides to the cursor when it's off screen. Tool steps expose `call_id`
      and `data` (search places, written ref) for this.
+   - Then: long trips. Per-turn cap is a last resort (`AI_MAX_STEPS` 80);
+     `runaway()` stops repeats (same call 3x, get_trip 5x) and 6 errors in a
+     row. **Planning notes** (Roye's idea, a per-trip "trip.md"): stored as
+     `trips.ai_notes` (Markdown, migration c5f2a9d7e1b8) instead of files, so
+     access rules, backups and undo apply. `save_notes` tool; the notes are
+     part of the trip overview the model gets with every message, so a new
+     chat continues seamlessly. For non-Anthropic providers `shorten()` cuts
+     old tool results / old trip states and `fit()` drops the oldest steps
+     once over ~60% of AI_NUM_CTX (newest message gets the CURRENT trip +
+     notes). Anthropic history stays append-only. The panel shows the notes
+     ("What the AI keeps in mind"). Map: FitTo pauses while the AI works;
+     AiCamera frames cursor + ghosts in the visible area (max zoom 14, hands
+     off 8 s after the user moves the map). Live: 5 days in Tokyo in one
+     turn (228 s, 15 stops, notes saved); a new chat resumed from the notes.
    - Order: foundation and adapters → agent loop and tools → chat UI →
      web search (optional SearXNG container, `fetch_page` with SSRF
      protection) → MCP server (per-user API tokens) → later: clickable

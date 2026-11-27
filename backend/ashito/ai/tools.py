@@ -273,6 +273,10 @@ def overview(trip):
         if rows:
             lines.append(f"{label}:")
             lines += [f"  [{ref(r)}] {fmt(r)}" for r in rows]
+    if trip.ai_notes:
+        lines += ["", "Your planning notes (save_notes keeps them up to date):", trip.ai_notes]
+    else:
+        lines += ["", "No planning notes yet. Save what you learn about the user's wishes with save_notes."]
     return "\n".join(lines)
 
 
@@ -579,6 +583,23 @@ def add_checklist_item(ctx, args):
     return {"ok": True, "ref": ref(item)}, f"Added “{item.text}” to the checklist", True
 
 
+NOTES_MAX = 4000
+
+
+def save_notes(ctx, args):
+    trip = ctx.require()
+    notes = str(args.get("notes") or "").strip()
+    if not notes:
+        raise ToolError("notes must not be empty: write the whole document.")
+    if len(notes) > NOTES_MAX:
+        raise ToolError(f"notes must be at most {NOTES_MAX} characters ({len(notes)} now): keep them short.")
+    changes = Changes(ctx)
+    changes.before(trip)
+    trip.ai_notes = notes
+    changes.commit()
+    return {"ok": True}, "Updated its notes on the trip", True
+
+
 DELETE_KINDS = ["stop", "day", "idea", "checklist", "lodging"]
 KIND_LABEL = {"stop": "the stop", "day": "day", "idea": "the idea", "checklist": "the checklist item",
               "lodging": "the lodging"}
@@ -661,6 +682,10 @@ register("add_idea", "Save a place as an idea: worth visiting, not on a day yet.
          schema({**PLACE, "notes": STR}, ["name"]), add_idea)
 register("add_checklist_item", "Add something to the packing / to-do checklist.",
          schema({"text": STR}, ["text"]), add_checklist_item)
+register("save_notes", "Replace your planning notes for this trip (Markdown, under 4000 characters): what the "
+         "user wants (dates, pace, interests, budget, must-sees, dislikes), decisions made, what's done and what's "
+         "next. They come back with every message, also in later chats, so keep them current.",
+         schema({"notes": STR}, ["notes"]), save_notes)
 register("delete_item", "Delete a stop, day, idea, checklist item or lodging by its ref. "
          "Deleting what the user made asks them first.",
          schema({"item": REF}, ["item"]), delete_item)

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../api.js";
 import { ErrorMessage } from "../components/common.jsx";
+import { useStore } from "../store/hooks.js";
 import { refreshList, refreshTrip } from "../store/store.js";
 import { aiActivity, changedTrip, chatItems, parseAnswer } from "./chat.js";
 import { storedSession, storeSession } from "./session.js";
@@ -38,6 +39,10 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
   const loading = useRef(false);
   const logRef = useRef(null);
   const navigate = useNavigate();
+  // The AI's planning notes for this trip (only the AI writes them, so the
+  // server's copy is the whole story).
+  const { baseTrips } = useStore();
+  const notes = tripId ? baseTrips[tripId]?.ai_notes : null;
   const refresh = useCallback(() => (tripId ? refreshTrip(tripId) : refreshList()), [tripId]);
 
   // Fetch the session's new steps (all of them when `reset`).
@@ -177,6 +182,15 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
           )}
         </span>
       </div>
+
+      {notes && (
+        <details className="ai-notes">
+          <summary>What the AI keeps in mind</summary>
+          <div className="ai-notes-body">
+            <Answer text={notes} />
+          </div>
+        </details>
+      )}
 
       <div className="ai-log" ref={logRef} aria-live="polite">
         {items.length === 0 && (

@@ -104,6 +104,11 @@ class Trip(SyncColumns, AiMark, db.Model):
     # Part of every invite link (sharing.py). "Cancel all invite links" adds
     # one, so every link made before stops working.
     invite_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # The AI's planning notes for this trip (Markdown, written by its
+    # save_notes tool): what the user wants, decisions, what's done and next.
+    # Given to the AI with every message, so a new chat (or one whose start no
+    # longer fits the model's context) carries on where the last one left off.
+    ai_notes: Mapped[str | None] = mapped_column(Text)
 
     days: Mapped[list["Day"]] = relationship(back_populates="trip", order_by="Day.position")
     ideas: Mapped[list["SavedPlace"]] = relationship(order_by="SavedPlace.created_at")
@@ -123,6 +128,7 @@ class Trip(SyncColumns, AiMark, db.Model):
             "dest_lng": self.dest_lng,
             "dest_zoom": self.dest_zoom,
             "home_currency": self.home_currency,
+            "ai_notes": self.ai_notes,
             "ai_session_id": ai_mark(self),
             "created_at": iso(self.created_at),
             "updated_at": iso(self.updated_at),
