@@ -374,12 +374,64 @@ def test_provider_errors(client, alice, kyoto, model):
     assert session["steps"][-1]["text"] == "Hi!"
 
 
-def test_step_limit(client, alice, kyoto, model):
-    model.replies = [model.call("get_trip") for _ in range(agent.MAX_MODEL_CALLS)]
+def test_step_limit(client, alice, kyoto, model, app, monkeypatch):
+    monkeypatch.setitem(app.config, "AI_MAX_STEPS", 4)
+    model.replies = [model.call("search_places", query=f"temple {i}") for i in range(4)]
     sid = start(client, alice, kyoto["trip"])
-    session = say(client, alice, sid, "loop forever")
+    session = say(client, alice, sid, "keep going")
     assert session["status"] == "idle"
-    assert session["steps"][-1]["summary"].startswith(f"Paused after {agent.MAX_MODEL_CALLS} steps")
+    assert session["steps"][-1]["summary"].startswith("Paused after 4 steps")
+
+
+def test_a_long_turn_is_fine_while_it_makes_progress(client, alice, kyoto, model):
+    # Far more than the old limit of 30, all different: no stop.
+    model.replies = [model.call("search_places", query=f"temple {i}") for i in range(40)] + [model.text("Done.")]
+    sid = start(client, alice, kyoto["trip"])
+    session = say(client, alice, sid, "plan a long trip")
+    assert session["steps"][-1]["text"] == "Done."
+
+
+def test_repeating_the_same_call_is_stopped(client, alice, kyoto, model):
+    model.replies = [model.call("search_places", query="ramen", lat=35.0, lng=135.7) for _ in range(3)]
+    model.replies.append(model.text("never asked for"))
+    sid = start(client, alice, kyoto["trip"])
+    session = say(client, alice, sid, "ramen")
+    assert "kept repeating the same step" in session["steps"][-1]["summary"]
+    assert len(model.replies) == 1
+
+
+def test_failing_again_and_again_is_stopped(client, alice, kyoto, model):
+    model.replies = [model.call("add_stop", day=9, name=f"Nowhere {i}") for i in range(6)]
+    model.replies.append(model.text("never asked for"))
+    sid = start(client, alice, kyoto["trip"])
+    session = say(client, alice, sid, "add stuff")
+    assert "too many steps failed in a row" in session["steps"][-1]["summary"]
+
+
+def test_old_results_are_shortened_for_small_contexts():
+    from ashito.ai.base import Message, ToolCall
+    call = ToolCall("c", "search_places", {})
+    search = '{"results": [' + ", ".join(f'{{"name": "Place {i}", "lat": 1, "lng": 2, "address": "{"x" * 40}"}}'
+                                         for i in range(5)) + "]}"
+    messages = [Message.user("<trip>\nBIG OLD STATE\n</trip>\n\nfirst")]
+    messages += [Message.tool_result(call, search) for _ in range(3)]
+    messages += [Message.user("<trip>\nNEW STATE\n</trip>\n\nsecond"), Message.tool_result(call, search)]
+    out = agent.shorten(messages, keep=2)
+    assert out[0].content == "<trip>(the trip as it was then; see the newest)</trip>\n\nfirst"
+    assert out[1].content == "(older result, shortened) Found: Place 0, Place 1, Place 2, Place 3, Place 4"
+    assert out[2].content == out[1].content
+    assert out[3].content == search and out[5].content == search  # the newest results, in full
+    assert "NEW STATE" in out[4].content
+    assert messages[1].content == search  # the stored history is untouched
+
+
+def test_anthropic_gets_the_history_unchanged(client, alice, kyoto, model):
+    model.name = "anthropic"  # an instance attribute: only this fake
+    model.replies = [model.text("one"), model.text("two")]
+    sid = start(client, alice, kyoto["trip"])
+    say(client, alice, sid, "first")
+    say(client, alice, sid, "second")
+    assert "<trip>\nTrip" in model.calls[1][1][0].content  # the first message's trip state kept
 
 
 def test_cancel_stops_before_the_next_model_call(client, alice, kyoto, model):

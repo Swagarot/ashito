@@ -77,4 +77,6 @@ class Config:
     # Chats the server works on at once (each is a background thread waiting
     # on the model; a local model usually handles one at a time anyway).
     AI_MAX_JOBS = env_int("AI_MAX_JOBS", 2)
+    # Most model calls in one turn (a last resort: loops are caught earlier).
+    AI_MAX_STEPS = env_int("AI_MAX_STEPS", 80)
     AI_ANTHROPIC_FALLBACKS = os.environ.get("AI_ANTHROPIC_FALLBACKS", "true").lower() not in ("0", "false", "no")

@@ -13,9 +13,12 @@ interrupted the next time someone looks at it (api.py); its saved steps stay.
 """
 import dataclasses
 import datetime as dt
+import json
 import logging
+import re
 import threading
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from flask import current_app
@@ -28,7 +31,15 @@ from .tools import Context, NeedsConfirmation, overview, run_tool, tools_for
 
 log = logging.getLogger(__name__)
 
-MAX_MODEL_CALLS = 30  # per turn: enough to plan a whole trip from scratch; a stop on runaway loops
+# Model calls per turn: a last resort only. A long trip can need many steps,
+# so a turn is stopped by runaway() when the model loops, by the user's Stop,
+# or at this many (AI_MAX_STEPS) to bound the cost on a paid API.
+MAX_MODEL_CALLS = 80
+REPEATS = 3          # the same call (same tool, same arguments) this often in one turn = a loop
+REPEATS_READ = 5     # get_trip may legitimately be asked again after changes
+ERRORS_IN_A_ROW = 6  # failed tool calls in a row = it's stuck
+# Ollama / OpenAI-compatible: tool results kept in full (older ones are shortened).
+KEEP_FULL_RESULTS = 8
 RETRY_DELAYS = (2, 8)  # seconds before retrying a retryable provider error
 
 SYSTEM = """You are Ashito's trip-planning assistant. You plan the user's trip by changing it directly with your tools, and the user watches it update as you work. Today is {today}.
@@ -158,13 +169,78 @@ def cancelled(session):
 
 def chat(provider, session):
     delays = list(RETRY_DELAYS)
+    messages = history(session)
+    if provider.name != "anthropic":
+        # Local models have small contexts. (Anthropic's history must go back
+        # unchanged: its thinking blocks are checked, and its context is 1M.)
+        messages = shorten(messages)
     while True:
         try:
-            return provider.chat(system_prompt(), history(session), tools_for(session))
+            return provider.chat(system_prompt(), messages, tools_for(session))
         except ProviderError as e:
             if not e.retryable or not delays:
                 raise
             time.sleep(delays.pop(0))
+
+
+def current_turn(messages):
+    start = max((i + 1 for i, m in enumerate(messages) if m.role == "user"), default=0)
+    return messages[start:]
+
+
+def runaway(messages):
+    """Why the model looks stuck in this turn (a notice for the chat), or None."""
+    turn = current_turn(messages)
+    calls = Counter(
+        (c.name, json.dumps(c.arguments, sort_keys=True))
+        for m in turn if m.role == "assistant" for c in m.tool_calls
+    )
+    for (name, _), count in calls.items():
+        if count >= (REPEATS_READ if name == "get_trip" else REPEATS):
+            return "Stopped: the AI kept repeating the same step. Try rephrasing, or say “continue”."
+    errors = 0
+    for m in reversed(turn):
+        if m.role != "tool":
+            continue
+        if not m.is_error:
+            break
+        errors += 1
+    if errors >= ERRORS_IN_A_ROW:
+        return "Stopped: too many steps failed in a row. Try rephrasing, or say “continue”."
+    return None
+
+
+TRIP_BLOCK = re.compile(r"<trip>.*?</trip>", re.S)
+
+
+def shorten(messages, keep=KEEP_FULL_RESULTS):
+    """The history with old bulk cut down, so a long conversation fits a small
+    context: tool results before the last `keep` become a short note (a
+    search keeps the names it found), and only the newest user message keeps
+    the full trip state (each one carries the whole trip)."""
+    tools = [i for i, m in enumerate(messages) if m.role == "tool"]
+    old = set(tools[:-keep]) if keep else set(tools)
+    last_user = max((i for i, m in enumerate(messages) if m.role == "user"), default=-1)
+    out = []
+    for i, m in enumerate(messages):
+        if i in old and len(m.content) > 300:
+            m = dataclasses.replace(m, content=summary_of(m.content))
+        elif m.role == "user" and i != last_user and "<trip>" in m.content:
+            m = dataclasses.replace(m, content=TRIP_BLOCK.sub("<trip>(the trip as it was then; see the newest)</trip>",
+                                                              m.content))
+        out.append(m)
+    return out
+
+
+def summary_of(content):
+    try:
+        found = json.loads(content).get("results")
+    except (ValueError, AttributeError):
+        found = None
+    if isinstance(found, list):
+        names = ", ".join(str(r.get("name")) for r in found if isinstance(r, dict))
+        return f"(older result, shortened) Found: {names}"
+    return f"(older result, shortened) {content[:200]}…"
 
 
 def turn(session, approve=None):
@@ -179,9 +255,13 @@ def turn(session, approve=None):
         if calls and not process(session, calls, approved=approve, question=pending.get("question")):
             return
 
-    for _ in range(MAX_MODEL_CALLS):
+    limit = current_app.config.get("AI_MAX_STEPS") or MAX_MODEL_CALLS
+    for _ in range(limit):
         if cancelled(session):
             return finish(session, "idle", notice="Stopped.")
+        stuck = runaway(history(session))
+        if stuck:
+            return finish(session, "idle", notice=stuck)
         reply = chat(provider, session)
         add_step(session, "assistant", reply.message)
         if reply.stop == REFUSAL:
@@ -198,7 +278,7 @@ def turn(session, approve=None):
             return finish(session, "idle")
         if not process(session, reply.message.tool_calls):
             return
-    finish(session, "idle", notice=f"Paused after {MAX_MODEL_CALLS} steps. Say “continue” to go on.")
+    finish(session, "idle", notice=f"Paused after {limit} steps. Say “continue” to go on.")
 
 
 def process(session, calls, approved=None, question=None):

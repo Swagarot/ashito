@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 import { MapContainer, Marker, Polyline, Tooltip, useMap, ZoomControl } from "react-leaflet";
 import { dayColor } from "../colors.js";
 import { distanceKm } from "../geo.js";
@@ -8,33 +8,41 @@ import { useTripView } from "../trip/context.js";
 import BaseMap from "./BaseMap.jsx";
 import { aiCursor, ghostPin, pin } from "./map.js";
 
+// The part of the map you can actually see, as Leaflet fit padding: the
+// search bar covers the top; the drawer covers one side and the AI panel the
+// other (desktop), or the bottom sheet covers the lower part (phone).
+function visiblePadding({ drawerOpen, side, aiPanel }) {
+  const desktop = window.matchMedia("(min-width: 900px)").matches;
+  if (!desktop) {
+    return { paddingTopLeft: [30, 90], paddingBottomRight: [30, window.innerHeight * (drawerOpen ? 0.5 : 0.18)] };
+  }
+  const drawer = drawerOpen ? 440 : 0;
+  const chat = aiPanel ? 380 : 0;
+  return {
+    paddingTopLeft: [(side === "left" ? drawer : chat) + 40, 90],
+    paddingBottomRight: [(side === "right" ? drawer : chat) + 40, 40],
+  };
+}
+
+// One point becomes a small box around it, so the same padding logic applies.
+const around = ([lat, lng], d) => [[lat - d, lng - d], [lat + d, lng + d]];
+
 // Zooms the map to fit `points` whenever the set of points changes (not on
 // every render, so it doesn't fight the user's own panning). With no points,
-// shows the trip's destination ("Where to?"), else the whole world.
-function FitTo({ points, fallback }) {
+// shows the trip's destination ("Where to?"), else the whole world. Paused
+// while the AI works (AiCamera moves the map then); when it's done, the
+// whole trip is framed once.
+function FitTo({ points, fallback, paused }) {
   const map = useMap();
-  const { drawerOpen, side, aiPanel } = useTripView();
+  const view = useTripView();
   // Refit only when the pins change, not when the drawer opens or closes (the
   // map jumping around then would be annoying); the padding just uses the
   // drawer's state at that moment.
-  const key = points.map((p) => p.join(",")).join("|") + `#${fallback?.join(",")}`;
+  const key = points.map((p) => p.join(",")).join("|") + `#${fallback?.join(",")}#${paused}`;
   useEffect(() => {
-    // Fit the pins into the part of the map you can actually see: the search
-    // bar covers the top; an open drawer covers one side (desktop) or the
-    // bottom sheet covers the lower part (phone).
-    const desktop = window.matchMedia("(min-width: 900px)").matches;
-    const drawer = desktop && drawerOpen ? 440 : 0;
-    const chat = desktop && aiPanel ? 380 : 0; // the AI panel, on the other side
-    const padding = desktop
-      ? {
-          paddingTopLeft: [(side === "left" ? drawer : chat) + 40, 90],
-          paddingBottomRight: [(side === "right" ? drawer : chat) + 40, 40],
-        }
-      : { paddingTopLeft: [30, 90], paddingBottomRight: [30, window.innerHeight * (drawerOpen ? 0.5 : 0.18)] };
-    // One point (or a destination) becomes a small box around it, so the
-    // same padding logic applies.
-    const around = ([lat, lng], d) => [[lat - d, lng - d], [lat + d, lng + d]];
-    if (points.length === 1) map.fitBounds(around(points[0], 0.004), { ...padding, maxZoom: 15 });
+    if (paused) return;
+    const padding = visiblePadding(view);
+    if (points.length === 1) map.fitBounds(around(points[0], 0.006), { ...padding, maxZoom: 14 });
     else if (points.length > 1) map.fitBounds(points, { ...padding, maxZoom: 15 });
     else if (fallback) {
       const spread = 360 / 2 ** fallback[2]; // roughly what that zoom level shows
@@ -45,18 +53,53 @@ function FitTo({ points, fallback }) {
   return null;
 }
 
-// While the AI works, keep the place it's working on in view: glide there
-// when it's off screen (not on every step, or the map would never sit still).
-function FollowAi({ cursor }) {
+// While the AI works, keep what it's working on in view: the place it's at
+// and the places its last search found. The map only moves when some of that
+// is outside the visible part (not on every step, or it would never sit
+// still), never closer than street level, and not for a while after you've
+// moved the map yourself.
+const AI_MAX_ZOOM = 14;
+const HANDS_OFF_MS = 8000;
+
+function AiCamera({ ai }) {
   const map = useMap();
-  const key = cursor ? `${cursor.lat.toFixed(4)},${cursor.lng.toFixed(4)}` : null;
+  const view = useTripView();
+  const touchedAt = useRef(0);
   useEffect(() => {
-    if (!cursor) return;
-    const here = [cursor.lat, cursor.lng];
-    if (!map.getBounds().pad(-0.2).contains(here)) {
-      map.flyTo(here, Math.max(map.getZoom(), 13), { duration: 0.8 });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is the cursor's position
+    const el = map.getContainer();
+    const mark = () => {
+      touchedAt.current = Date.now();
+    };
+    el.addEventListener("pointerdown", mark);
+    el.addEventListener("wheel", mark, { passive: true });
+    return () => {
+      el.removeEventListener("pointerdown", mark);
+      el.removeEventListener("wheel", mark);
+    };
+  }, [map]);
+
+  const focus = [...(ai?.ghosts ?? []), ...(ai?.cursor ? [ai.cursor] : [])].map((p) => [p.lat, p.lng]);
+  const key = focus.map(([lat, lng]) => `${lat.toFixed(4)},${lng.toFixed(4)}`).join("|");
+  useEffect(() => {
+    if (!focus.length) return;
+    // A short wait: several updates often arrive together.
+    const timer = setTimeout(() => {
+      if (Date.now() - touchedAt.current < HANDS_OFF_MS) return;
+      const padding = visiblePadding(view);
+      const size = map.getSize();
+      const inView = ([lat, lng]) => {
+        const p = map.latLngToContainerPoint([lat, lng]);
+        return (
+          p.x >= padding.paddingTopLeft[0] && p.y >= padding.paddingTopLeft[1] &&
+          p.x <= size.x - padding.paddingBottomRight[0] && p.y <= size.y - padding.paddingBottomRight[1]
+        );
+      };
+      if (focus.every(inView)) return;
+      const target = focus.length === 1 ? around(focus[0], 0.01) : focus;
+      map.flyToBounds(target, { ...padding, maxZoom: AI_MAX_ZOOM, duration: 0.9 });
+    }, 400);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is the focus points' content
   }, [key, map]);
   return null;
 }
@@ -72,6 +115,7 @@ export default function TripMap({ days, trip }) {
   const { highlight, focus, preview, routeFor, side, ai } = useTripView();
   // Rows the AI just wrote glow (refs are id prefixes, see ai/chat.js).
   const glowing = (id) => Boolean(ai?.touched.some((ref) => id.startsWith(ref)));
+  const aiWorking = Boolean(ai?.cursor || ai?.ghosts.length);
   useTheme(); // redraw lines when the theme changes
   const dark = effectiveTheme() !== "light";
   // Route lines get a light outline ("casing") underneath, like Google Maps:
@@ -117,6 +161,7 @@ export default function TripMap({ days, trip }) {
       <BaseMap />
       {/* While searching, fit the results; otherwise the trip's stops; otherwise its destination. */}
       <FitTo
+        paused={aiWorking}
         points={previewPoints.length ? previewPoints : stopPoints}
         fallback={trip.dest_lat != null ? [trip.dest_lat, trip.dest_lng, trip.dest_zoom ?? 10] : null}
       />
@@ -241,7 +286,7 @@ export default function TripMap({ days, trip }) {
           zIndexOffset={3000}
         />
       )}
-      <FollowAi cursor={ai?.cursor} />
+      <AiCamera ai={ai} />
 
       {preview?.results.map((r) => {
         const selected = preview.selectedRef === r.osm_ref;

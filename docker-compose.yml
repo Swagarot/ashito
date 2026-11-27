@@ -28,6 +28,7 @@ services:
       AI_MAX_TOKENS: ${AI_MAX_TOKENS:-}
       AI_EFFORT: ${AI_EFFORT:-}
       AI_TIMEOUT: ${AI_TIMEOUT:-}
+      AI_MAX_STEPS: ${AI_MAX_STEPS:-}
       AI_ANTHROPIC_FALLBACKS: ${AI_ANTHROPIC_FALLBACKS:-true}
     extra_hosts:
       # Lets AI_BASE_URL reach a server on this machine (e.g. Ollama) as
