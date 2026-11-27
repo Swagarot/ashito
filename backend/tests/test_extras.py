@@ -1,7 +1,7 @@
 """Ideas, expenses, checklist (extras.py), trip previews, rates and weather."""
 import pytest
 
-from tripsync import places, travelinfo
+from ashito import places, travelinfo
 
 
 @pytest.fixture

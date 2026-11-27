@@ -3,7 +3,7 @@ the internet (they'd be slow, flaky, and would hammer free services)."""
 import pytest
 import requests
 
-from tripsync import places
+from ashito import places
 
 PHOTON_RESULT = {
     "features": [

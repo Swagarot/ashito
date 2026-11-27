@@ -19,7 +19,7 @@ def database_url():
         )
     # Anything else (tests, quick local runs) can pass a full URL. The fallback
     # is a SQLite file, so `flask run` works on a laptop without Postgres.
-    return os.environ.get("DATABASE_URL", "sqlite:///tripsync-dev.db")
+    return os.environ.get("DATABASE_URL", "sqlite:///ashito-dev.db")
 
 
 class Config:

@@ -1,19 +1,19 @@
-# Self-hosted TripSync: the app server and its database.
+# Self-hosted Ashito: the app server and its database.
 #   1. cp example.env .env   and set DB_PASSWORD
 #   2. docker compose up -d
 #   3. open http://localhost:8080 (or the PORT you chose)
 # All settings live in .env; you shouldn't need to edit this file.
-name: tripsync
+name: ashito
 
 services:
   server:
-    container_name: tripsync_server
-    image: ${TRIPSYNC_IMAGE:-tripsync-aio:local}
+    container_name: ashito_server
+    image: ${ASHITO_IMAGE:-ashito:local}
     build: .
     environment:
       POSTGRES_HOST: database
-      POSTGRES_USER: ${DB_USERNAME:-tripsync}
-      POSTGRES_DB: ${DB_DATABASE_NAME:-tripsync}
+      POSTGRES_USER: ${DB_USERNAME:-ashito}
+      POSTGRES_DB: ${DB_DATABASE_NAME:-ashito}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
       ORS_API_KEY: ${ORS_API_KEY:-}
@@ -31,11 +31,11 @@ services:
     restart: unless-stopped
 
   database:
-    container_name: tripsync_postgres
+    container_name: ashito_postgres
     image: postgres:18.6-alpine
     environment:
-      POSTGRES_USER: ${DB_USERNAME:-tripsync}
-      POSTGRES_DB: ${DB_DATABASE_NAME:-tripsync}
+      POSTGRES_USER: ${DB_USERNAME:-ashito}
+      POSTGRES_DB: ${DB_DATABASE_NAME:-ashito}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
       # Postgres 18 keeps its data under /var/lib/postgresql/18/...

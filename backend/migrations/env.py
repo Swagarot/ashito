@@ -104,7 +104,7 @@ def run_migrations_online():
         )
 
         with context.begin_transaction():
-            # TripSync addition: with more than one backend pod, each pod's
+            # Ashito addition: with more than one backend pod, each pod's
             # init container runs `flask db upgrade` at the same time. A
             # Postgres advisory lock makes them take turns; the second one then
             # finds nothing left to do. Released automatically at commit.

@@ -36,7 +36,7 @@ export default function LoginPage() {
       <div className="brand-mark" aria-hidden="true">
         ✈
       </div>
-      <h1>TripSync</h1>
+      <h1>Ashito</h1>
       <p className="muted">Plan trips day by day.</p>
 
       <div className="card auth-card">

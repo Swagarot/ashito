@@ -1,6 +1,6 @@
 # One image with everything the app needs except the database:
 # the built frontend, the Flask API, and the startup script.
-# Build: docker compose build   (or: docker build -t tripsync-aio .)
+# Build: docker compose build   (or: docker build -t ashito .)
 
 # ---- Stage 1: build the frontend (plain HTML/CSS/JS in /src/dist) ----
 FROM node:24-alpine AS frontend
@@ -16,7 +16,7 @@ FROM python:3.11-slim
 WORKDIR /app
 
 # The app's own user; the startup script drops to it (see docker/entrypoint.sh).
-RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin tripsync
+RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin ashito
 
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

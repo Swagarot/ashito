@@ -3,8 +3,8 @@ import uuid
 
 import pytest
 
-from tripsync import create_app
-from tripsync.extensions import db, limiter
+from ashito import create_app
+from ashito.extensions import db, limiter
 
 
 @pytest.fixture(scope="session")

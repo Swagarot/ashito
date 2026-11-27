@@ -19,8 +19,8 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'TripSync',
-        short_name: 'TripSync',
+        name: 'Ashito',
+        short_name: 'Ashito',
         description: 'Plan trips day by day, online or offline.',
         theme_color: '#0f6e6a',
         background_color: '#f6f5f1',

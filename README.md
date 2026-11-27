@@ -1,4 +1,4 @@
-# TripSync (self-hosted)
+# Ashito (self-hosted)
 
 > Working name: the app will be renamed before its first public release.
 
@@ -15,7 +15,7 @@ image) and PostgreSQL.
 Needs Docker with the Compose plugin.
 
 ```sh
-git clone <this repo> tripsync && cd tripsync
+git clone <this repo> ashito && cd ashito
 cp example.env .env        # then set DB_PASSWORD (any long random string)
 docker compose up -d       # builds the image the first time
 ```
@@ -26,8 +26,8 @@ What you get:
 
 | Container | What it does |
 |---|---|
-| `tripsync_server` | Serves the app and the API on port 8080, runs database migrations on start |
-| `tripsync_postgres` | PostgreSQL 18; data in `DB_DATA_LOCATION` |
+| `ashito_server` | Serves the app and the API on port 8080, runs database migrations on start |
+| `ashito_postgres` | PostgreSQL 18; data in `DB_DATA_LOCATION` |
 
 ## Data and backups
 
@@ -39,7 +39,7 @@ What you get:
 To back up, save a database dump plus the upload folder:
 
 ```sh
-docker exec tripsync_postgres pg_dump -U tripsync tripsync > tripsync.sql
+docker exec ashito_postgres pg_dump -U ashito ashito > ashito.sql
 ```
 
 Don't copy the raw `postgres` folder while the database is running.

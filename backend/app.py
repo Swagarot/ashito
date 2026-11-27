@@ -1,6 +1,6 @@
-# Entry point. The code lives in the tripsync/ package; this file only builds
+# Entry point. The code lives in the ashito/ package; this file only builds
 # the app, so Gunicorn's `app:app` (see the Dockerfile) and `flask run` find it.
-from tripsync import create_app
+from ashito import create_app
 
 app = create_app()
 

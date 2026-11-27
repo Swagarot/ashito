@@ -1,8 +1,8 @@
-# TripSync self-hosted (tripsync-aio): project context
+# Ashito: project context
 
 ## What this is
 
-The self-hosted, Immich-style version of TripSync: one app image (frontend and
+Ashito (formerly TripSync) is a self-hosted, Immich-style trip planner: one app image (frontend and
 API) plus PostgreSQL, run with `docker compose`. Started 2026-11-26 from the
 DevOps course project (separate repos `tripsync-backend`, `tripsync-frontend`,
 `tripsync-devops`, now finished and to be archived). New work happens here.
@@ -13,17 +13,20 @@ no history). The old history stays in those repos.
 
 ## Name
 
-"TripSync" is taken by other products, so the app gets a **new name before
-anything is pushed or published**; not chosen yet. Until then the working name
-stays. Places to change when renaming: README, compose (`name:`, container
-names, image tag), `frontend/vite.config.js` PWA manifest (name, short_name),
-UI text in `frontend/src` (grep "TripSync"), `frontend/index.html` title, the
-backend package name `tripsync` (optional; internal only), and this file.
+**Ashito**, chosen 2026-11-27: a shorter take on *ashiato* (足跡, "footprints").
+"TripSync" was taken, and so were Roamstead (a campground company with a
+travel app) and TripScribe (an AI travel-journal app). Ashito checked clean
+on 2026-11-27: no app on either store, only empty personal GitHub repos,
+ashito.app and ashito.dev not in DNS (ashito.com is registered by someone).
+Everything was renamed, including the backend package (`backend/ashito`),
+browser storage keys (`ashito.*`) and the DB user/name defaults. The folder
+is still called `tripsync-aio`. The places User-Agent has no contact URL yet;
+add the repo URL once it exists.
 
 ## How it works (differences from the cluster version)
 
 - `Dockerfile` (root): stage 1 builds the frontend; stage 2 is the Python
-  image. Gunicorn runs `wsgi:app` = `tripsync/site.py`: WhiteNoise serves the
+  image. Gunicorn runs `wsgi:app` = `ashito/site.py`: WhiteNoise serves the
   build (gzip copies made at build time, `/assets/*` immutable, everything
   else `max-age=0`), unknown paths get index.html, `/api/*` goes to Flask with
   the prefix stripped (replaces nginx + Ingress). `/api/metrics` is blocked.
@@ -49,15 +52,34 @@ frontend 66 + lint.
 ## Rules
 
 - Never commit secrets, tokens, keys, personal data or internal IPs.
-- Don't push or create the GitHub repo until the new name is chosen.
+- Don't push or create the GitHub repo without Roye's go-ahead.
 
 ## Plans
 
-1. **Done:** single-image self-hosted app (this repo).
-2. **AI trip-planning agent.** Asks the user questions (dates, budget,
-   interests, pace), searches the web, proposes trip plans with options that
-   can be saved into a trip. Pluggable model: local AI (e.g. an Ollama-style
-   endpoint) or a hosted model; usable or extendable through MCP. Design not
-   started.
-3. Open ideas for the self-hosted version: a published image (registry +
-   CI), a backup command or sidecar, the UI polish pass from the old repo.
+1. **Done:** single-image self-hosted app (this repo), renamed to Ashito.
+2. **AI trip-planning agent** (agreed 2026-11-27, not built yet):
+   - `backend/ashito/ai/`: one provider interface with three adapters, all
+     configured in `.env` (feature off when unset): **Ollama** native API
+     (Roye runs an Ollama server; set `num_ctx`, because the default context
+     is small and silently drops older messages), **OpenAI-compatible** (LM
+     Studio, vLLM, OpenRouter...), **Anthropic**. A fake provider for tests.
+   - Tools wrap the existing modules (places, weather, rates, transit); keep
+     the list small for local models.
+   - **The AI writes directly into the trip**, live, to feel like magic.
+     Guardrails: a session is tied to one trip (or creates a new one) and
+     can't touch others, sharing, members or account; snapshot at session
+     start plus one-click undo; asks before deleting the user's items;
+     AI-made items are marked; writes go through the normal code so
+     `SyncColumns` update.
+   - Runs as a background job with steps saved in the DB (gunicorn has 1
+     worker, 4 threads; a long request would block the app).
+   - Order: foundation and adapters → agent loop and tools → chat UI →
+     web search (optional SearXNG container, `fetch_page` with SSRF
+     protection) → MCP server (per-user API tokens) → later: clickable
+     interview options if needed, MCP client.
+3. **Design:** clean and useful first, plain labels. A hint of 90s Japanese
+   street-racing style (bold italic type, speed lines, one strong accent
+   color), inspired by the genre, never copying a specific anime's logo or
+   art. UI pass after the AI basics.
+4. Open ideas: a published image (registry + CI), a backup command or
+   sidecar.

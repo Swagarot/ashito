@@ -8,7 +8,7 @@ import { createStore, get, set } from "idb-keyval";
 import { api } from "../api.js";
 import { dayPoints } from "./stays.js";
 
-const idb = createStore("tripsync-routes", "routes");
+const idb = createStore("ashito-routes", "routes");
 const memory = new Map();
 
 // The version prefix makes routes stored by older app versions be ignored:

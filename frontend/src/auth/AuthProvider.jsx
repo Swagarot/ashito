@@ -5,7 +5,7 @@ import { AuthContext } from "./context.js";
 
 // The user is remembered next to the token, so the app can start offline:
 // with no network, /auth/me can't answer, but we still know who's logged in.
-const USER_KEY = "tripsync.user";
+const USER_KEY = "ashito.user";
 
 function loadUser() {
   try {

@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from PIL import Image
 
-from tripsync import photos, storage
+from ashito import photos, storage
 
 
 @pytest.fixture
@@ -140,7 +140,7 @@ def test_storage_bootstrap_is_repeatable(monkeypatch):
         "/v2/GetClusterStatus": (200, {"nodes": [{"id": "n1", "role": None}], "layoutVersion": 0}),
         "/v2/CreateBucket": (409, None),  # already there from an earlier run
         "/v2/ImportKey": (409, None),
-        "/v2/GetBucketInfo?globalAlias=tripsync-photos": (200, {"id": "b1"}),
+        "/v2/GetBucketInfo?globalAlias=ashito-photos": (200, {"id": "b1"}),
     }
 
     def fake_admin(method, path, body=None):
@@ -160,20 +160,20 @@ def test_storage_bootstrap_is_repeatable(monkeypatch):
 def test_aws_s3_uses_the_pod_role_not_a_key(monkeypatch):
     # EKS: no endpoint and no key in the environment; boto3 finds the pod's
     # role (Pod Identity) by itself. Garage: endpoint + key, path-style URLs.
-    from tripsync import storage
+    from ashito import storage
 
     for name in ("S3_ENDPOINT", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("S3_BUCKET", "tripsync-photos-123")
+    monkeypatch.setenv("S3_BUCKET", "ashito-photos-123")
     monkeypatch.setenv("S3_REGION", "eu-central-1")
     aws = storage.S3Storage()
-    assert aws.bucket == "tripsync-photos-123"
+    assert aws.bucket == "ashito-photos-123"
     assert aws.s3.meta.endpoint_url == "https://s3.eu-central-1.amazonaws.com"
     assert aws.s3.meta.config.s3["addressing_style"] == "auto"
 
-    monkeypatch.setenv("S3_ENDPOINT", "http://tripsync-garage:3900")
+    monkeypatch.setenv("S3_ENDPOINT", "http://ashito-garage:3900")
     monkeypatch.setenv("S3_ACCESS_KEY_ID", "GK00")
     monkeypatch.setenv("S3_SECRET_ACCESS_KEY", "s")
     garage = storage.S3Storage()
-    assert garage.s3.meta.endpoint_url == "http://tripsync-garage:3900"
+    assert garage.s3.meta.endpoint_url == "http://ashito-garage:3900"
     assert garage.s3.meta.config.s3["addressing_style"] == "path"

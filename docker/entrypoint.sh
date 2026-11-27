@@ -14,7 +14,7 @@ if [ "$(id -u)" = "0" ]; then
     echo "Giving the app's user (uid 10001) ownership of $DATA_DIR"
     chown -R 10001:10001 "$DATA_DIR"
   fi
-  export HOME=/home/tripsync
+  export HOME=/home/ashito
   exec setpriv --reuid=10001 --regid=10001 --init-groups "$0" "$@"
 fi
 

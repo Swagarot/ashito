@@ -15,7 +15,7 @@ export const LANGUAGES = {
   ko: "한국어",
 };
 
-const KEY = "tripsync.language";
+const KEY = "ashito.language";
 const listeners = new Set();
 
 function initial() {
@@ -63,7 +63,7 @@ export function useLanguage() {
 // and the map switches to a matching style (BaseMap.jsx).
 export const THEMES = { system: "System", light: "Light", dark: "Dark", dim: "Dim" };
 
-const THEME_KEY = "tripsync.theme";
+const THEME_KEY = "ashito.theme";
 const themeListeners = new Set();
 const darkQuery = typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 

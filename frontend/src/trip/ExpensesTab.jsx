@@ -13,7 +13,7 @@ import { balances, settleUp } from "./split.js";
 // totals are shown in the trip's home currency (₪), using the last known
 // European Central Bank rates, which are also kept on the device for offline.
 
-const LAST_CURRENCY_KEY = "tripsync.lastCurrency";
+const LAST_CURRENCY_KEY = "ashito.lastCurrency";
 
 export default function ExpensesTab({ trip }) {
   const { user } = useAuth();

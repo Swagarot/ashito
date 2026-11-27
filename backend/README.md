@@ -1,11 +1,11 @@
 # Backend
 
-Flask API for TripSync: accounts with per-device login sessions (JWT), trips →
+Flask API for Ashito: accounts with per-device login sessions (JWT), trips →
 days → stops, shared trips with roles, ideas, expenses (split and settled),
 checklist, lodgings, photos, place search, routes, exchange rates and weather.
 PostgreSQL through SQLAlchemy, schema changes as Alembic migrations, photos as
 files in a folder (`PHOTOS_DIR`) or in S3-compatible storage (`S3_BUCKET`).
-In the image it also serves the built frontend (see `tripsync/site.py`).
+In the image it also serves the built frontend (see `ashito/site.py`).
 
 ## Layout
 
@@ -13,21 +13,21 @@ In the image it also serves the built frontend (see `tripsync/site.py`).
 |---|---|
 | `app.py` | API-only entry point (`flask ...`, `python app.py` for development) |
 | `wsgi.py` | The image's entry point (`gunicorn wsgi:app`): frontend + API under `/api` |
-| `tripsync/site.py` | Serves the frontend build (WhiteNoise, SPA fallback, cache headers) next to the API |
-| `tripsync/__init__.py` | `create_app()`: config, extensions, blueprints, JSON error handlers, metrics |
-| `tripsync/config.py` | Settings from environment variables (database, JWT key, limits, trusted proxies) |
-| `tripsync/models.py` | Tables: users, sessions, trips, members, days, stops, ideas, expenses, checklist, lodgings, photos (UUID ids, soft delete) |
-| `tripsync/access.py` | Who may do what with a trip: one place for every visibility (404) and role (403) check |
-| `tripsync/validation.py` | Request body validation (types, lengths, ranges, required fields) |
-| `tripsync/auth.py` | Register, login, sessions with token rotation and reuse detection, logout |
-| `tripsync/trips.py` | Trip / day / stop CRUD and reordering |
-| `tripsync/extras.py` | Ideas, expenses, checklist and lodgings (one generic CRUD) |
-| `tripsync/sharing.py` | Signed invite links, members, roles, leaving |
-| `tripsync/photos.py`, `storage.py` | Photo upload (resized, thumbnails), HMAC-signed photo URLs, folder or S3 storage, `flask storage-init` (Garage only) |
-| `tripsync/places.py` | Place search and details via OpenStreetMap services + Wikipedia, cached |
-| `tripsync/routes.py`, `transit.py` | Walk/bike/drive routes (OpenRouteService, key from `ORS_API_KEY`) and public transit (Transitous), cached |
-| `tripsync/travelinfo.py` | Exchange rates (ECB via Frankfurter) and weather (Open-Meteo), cached |
-| `tripsync/health.py` | Liveness and readiness endpoints (the image's health check uses `/health/ready`) |
+| `ashito/site.py` | Serves the frontend build (WhiteNoise, SPA fallback, cache headers) next to the API |
+| `ashito/__init__.py` | `create_app()`: config, extensions, blueprints, JSON error handlers, metrics |
+| `ashito/config.py` | Settings from environment variables (database, JWT key, limits, trusted proxies) |
+| `ashito/models.py` | Tables: users, sessions, trips, members, days, stops, ideas, expenses, checklist, lodgings, photos (UUID ids, soft delete) |
+| `ashito/access.py` | Who may do what with a trip: one place for every visibility (404) and role (403) check |
+| `ashito/validation.py` | Request body validation (types, lengths, ranges, required fields) |
+| `ashito/auth.py` | Register, login, sessions with token rotation and reuse detection, logout |
+| `ashito/trips.py` | Trip / day / stop CRUD and reordering |
+| `ashito/extras.py` | Ideas, expenses, checklist and lodgings (one generic CRUD) |
+| `ashito/sharing.py` | Signed invite links, members, roles, leaving |
+| `ashito/photos.py`, `storage.py` | Photo upload (resized, thumbnails), HMAC-signed photo URLs, folder or S3 storage, `flask storage-init` (Garage only) |
+| `ashito/places.py` | Place search and details via OpenStreetMap services + Wikipedia, cached |
+| `ashito/routes.py`, `transit.py` | Walk/bike/drive routes (OpenRouteService, key from `ORS_API_KEY`) and public transit (Transitous), cached |
+| `ashito/travelinfo.py` | Exchange rates (ECB via Frankfurter) and weather (Open-Meteo), cached |
+| `ashito/health.py` | Liveness and readiness endpoints (the image's health check uses `/health/ready`) |
 | `migrations/` | Alembic migrations (`flask db ...`) |
 | `tests/` | pytest (242 tests); `test_isolation.py` proves users can't reach each other's data |
 
@@ -91,7 +91,7 @@ main README), then open http://localhost:8080.
 
 ## Changing the database schema
 
-1. Edit `tripsync/models.py`.
+1. Edit `ashito/models.py`.
 2. Against a database at the current schema: `flask db migrate -m "what changed"`.
 3. Read the generated file in `migrations/versions/`, then commit it.
 

@@ -3,7 +3,7 @@ import datetime as dt
 
 import pytest
 
-from tripsync import routes, transit
+from ashito import routes, transit
 
 
 def test_decode_polyline_matches_googles_documented_example():

@@ -2,8 +2,8 @@
 import pytest
 from werkzeug.test import Client
 
-from tripsync import storage
-from tripsync.site import create_site
+from ashito import storage
+from ashito.site import create_site
 
 
 @pytest.fixture

@@ -181,18 +181,18 @@ def bootstrap(capacity_bytes):
     node = status["nodes"][0]
     if not node.get("role"):
         _admin("POST", "/v2/UpdateClusterLayout", {
-            "roles": [{"id": node["id"], "zone": "dc1", "capacity": capacity_bytes, "tags": ["tripsync"]}],
+            "roles": [{"id": node["id"], "zone": "dc1", "capacity": capacity_bytes, "tags": ["ashito"]}],
         })
         code, _ = _admin("POST", "/v2/ApplyClusterLayout", {"version": status["layoutVersion"] + 1})
         steps.append(f"layout applied ({code})")
 
-    bucket = os.environ.get("S3_BUCKET", "tripsync-photos")
+    bucket = os.environ.get("S3_BUCKET", "ashito-photos")
     code, _ = _admin("POST", "/v2/CreateBucket", {"globalAlias": bucket})
     steps.append("bucket created" if code == 200 else "bucket exists" if code == 409 else f"bucket: HTTP {code}")
 
     key_id = os.environ["S3_ACCESS_KEY_ID"]
     code, _ = _admin("POST", "/v2/ImportKey", {
-        "accessKeyId": key_id, "secretAccessKey": os.environ["S3_SECRET_ACCESS_KEY"], "name": "tripsync-backend",
+        "accessKeyId": key_id, "secretAccessKey": os.environ["S3_SECRET_ACCESS_KEY"], "name": "ashito-backend",
     })
     steps.append("key imported" if code == 200 else "key exists" if code == 409 else f"key: HTTP {code}")
 

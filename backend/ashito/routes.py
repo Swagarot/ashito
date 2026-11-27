@@ -36,8 +36,8 @@ ORS_URL = "https://api.openrouteservice.org/v2/directions/{profile}/geojson"
 PROFILES = {"walk": "foot-walking", "bike": "cycling-regular", "drive": "driving-car"}
 MAX_POINTS = 25  # a very full day; keeps one request small
 
-ROUTE_CALLS = Counter("tripsync_routes_upstream_requests_total", "Calls to OpenRouteService", ["outcome"])
-ROUTE_CACHE = Counter("tripsync_routes_cache_total", "Route cache lookups", ["result"])
+ROUTE_CALLS = Counter("ashito_routes_upstream_requests_total", "Calls to OpenRouteService", ["outcome"])
+ROUTE_CACHE = Counter("ashito_routes_cache_total", "Route cache lookups", ["result"])
 
 _cache = TTLCache(maxsize=2000, ttl=7 * 24 * 3600)
 _lock = threading.Lock()

@@ -55,7 +55,7 @@ export function dayWeather(day, forecast) {
 // --- Fetching ----------------------------------------------------------------------
 
 // Last forecasts are kept on the device, so they still show offline.
-const idb = createStore("tripsync-weather", "forecasts");
+const idb = createStore("ashito-weather", "forecasts");
 const MAX_AGE = 3 * 3600 * 1000;
 
 // Where a day happens: the middle of its stops, else the trip's destination.

@@ -1,9 +1,9 @@
 # Frontend
 
-React (Vite) app for TripSync, an installable PWA that keeps working offline:
+React (Vite) app for Ashito, an installable PWA that keeps working offline:
 every change is saved on the device first and synced when the connection is
 back. Built into static files, which the image's Python server serves next to
-the API (`backend/tripsync/site.py`).
+the API (`backend/ashito/site.py`).
 
 ## Layout
 

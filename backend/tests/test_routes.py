@@ -2,7 +2,7 @@
 daily quota)."""
 import pytest
 
-from tripsync import routes
+from ashito import routes
 
 ORS_ANSWER = {
     "features": [{

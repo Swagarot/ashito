@@ -34,7 +34,7 @@ from .extensions import limiter
 
 bp = Blueprint("places", __name__, url_prefix="/places")
 
-USER_AGENT = "TripSync/1.0 (self-hosted trip planner)"
+USER_AGENT = "Ashito/1.0 (self-hosted trip planner)"
 TIMEOUT = 6  # seconds per outside call; the user is waiting on it
 
 PHOTON = "https://photon.komoot.io/api/"
@@ -44,9 +44,9 @@ WIKIDATA = "https://www.wikidata.org/w/api.php"
 # Shows up in Prometheus next to the request metrics: how often each outside
 # service is called and how often the cache saves a call.
 UPSTREAM = Counter(
-    "tripsync_places_upstream_requests_total", "Calls to outside place services", ["service", "outcome"]
+    "ashito_places_upstream_requests_total", "Calls to outside place services", ["service", "outcome"]
 )
-CACHE = Counter("tripsync_places_cache_total", "Place cache lookups", ["kind", "result"])
+CACHE = Counter("ashito_places_cache_total", "Place cache lookups", ["kind", "result"])
 
 # In-process caches (one backend pod; Gunicorn threads share them, hence the
 # lock). Search results change rarely, place details even less.

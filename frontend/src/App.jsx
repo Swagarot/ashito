@@ -34,7 +34,7 @@ function Header() {
   return (
     <header className="app-header">
       <Link to="/" className="brand">
-        <span aria-hidden="true">✈</span> TripSync
+        <span aria-hidden="true">✈</span> Ashito
       </Link>
       <div className="header-menu">
         <button className="icon-btn" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>

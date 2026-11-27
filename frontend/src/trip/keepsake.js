@@ -75,7 +75,7 @@ export async function buildKeepsake(trip, { rates, routeFor, meId, onProgress } 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(trip.name)} · TripSync keepsake</title>
+<title>${escapeHtml(trip.name)} · Ashito keepsake</title>
 <style>
 body { margin: 0; background: #f6f5f1; }
 ${docCss}

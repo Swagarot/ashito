@@ -207,7 +207,7 @@ def test_trip_page_query_count_does_not_grow_with_the_trip(app, client, alice):
     # number of queries for 1 stop or 30.
     from sqlalchemy import event
 
-    from tripsync.extensions import db
+    from ashito.extensions import db
 
     def queries_for(trip_id):
         count = {"n": 0}

@@ -17,7 +17,7 @@ import { clear, createStore, entries, set } from "idb-keyval";
 import { api } from "../api.js";
 import { applyToList, applyToTrip, newId, toRequest } from "./ops.js";
 
-const idb = createStore("tripsync", "store");
+const idb = createStore("ashito", "store");
 
 const initialState = {
   ready: false, // finished loading from IndexedDB

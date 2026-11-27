@@ -38,7 +38,7 @@ export default function TripDocument({ trip, rates, routeFor, images = {}, meId 
   return (
     <article className="trip-doc">
       <header className="doc-head">
-        <p className="doc-kicker">TripSync</p>
+        <p className="doc-kicker">Ashito</p>
         <h1>{trip.name}</h1>
         <p className="doc-sub">
           {[trip.destination, formatRange(trip.start_date, trip.end_date), plural(days.length, "day"), plural(places, "place")]
@@ -227,7 +227,7 @@ export default function TripDocument({ trip, rates, routeFor, images = {}, meId 
         </section>
       )}
 
-      <footer className="doc-foot">Exported from TripSync on {exportedAt.toLocaleDateString()}.</footer>
+      <footer className="doc-foot">Exported from Ashito on {exportedAt.toLocaleDateString()}.</footer>
     </article>
   );
 }

@@ -13,7 +13,7 @@ import { getToken } from "../api.js";
 import { newId } from "../store/ops.js";
 import { refreshTrip } from "../store/store.js";
 
-const idb = createStore("tripsync-photos", "outbox");
+const idb = createStore("ashito-photos", "outbox");
 const listeners = new Set();
 let pending = []; // [{ id, tripId, stopId, blob, preview }]
 let loaded = false;

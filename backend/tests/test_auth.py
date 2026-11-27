@@ -126,9 +126,9 @@ def test_replaced_token_works_during_the_grace(client):
 
 
 def test_reused_token_after_the_grace_revokes_the_session(client, app):
-    from tripsync.auth import ROTATION_GRACE
-    from tripsync.extensions import db
-    from tripsync.models import AuthSession
+    from ashito.auth import ROTATION_GRACE
+    from ashito.extensions import db
+    from ashito.models import AuthSession
 
     stolen = register(client).json["access_token"]
     new = refresh(client, stolen).json["access_token"]
@@ -180,9 +180,9 @@ def test_logout_all_ends_every_device(client):
 
 
 def test_session_older_than_the_cap_cannot_refresh(client, app):
-    from tripsync.auth import MAX_SESSION_AGE
-    from tripsync.extensions import db
-    from tripsync.models import AuthSession
+    from ashito.auth import MAX_SESSION_AGE
+    from ashito.extensions import db
+    from ashito.models import AuthSession
 
     token = register(client).json["access_token"]
     with app.app_context():

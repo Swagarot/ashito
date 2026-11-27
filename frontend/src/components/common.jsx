@@ -56,7 +56,7 @@ export function UpdateBanner() {
   if (!needRefresh) return null;
   return (
     <div className="bar bar-update" role="status">
-      <span>A new version of TripSync is available.</span>
+      <span>A new version of Ashito is available.</span>
       <button className="link" onClick={() => updateServiceWorker(true)}>
         Reload
       </button>

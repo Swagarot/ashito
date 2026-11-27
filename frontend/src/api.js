@@ -4,7 +4,7 @@
 // (vite.config.js) all strip /api and forward the rest to Flask. Same origin
 // means no CORS anywhere.
 
-const TOKEN_KEY = "tripsync.token";
+const TOKEN_KEY = "ashito.token";
 
 // The login token lives in localStorage so it survives closing the tab (and,
 // later, works offline). Trade-off: any script running on this page can read
@@ -37,7 +37,7 @@ export class ApiError extends Error {
 
 // Fired when the server rejects our token (expired after 7 days, or the
 // account is gone). AuthProvider listens and sends the user to the login page.
-export const LOGGED_OUT_EVENT = "tripsync:logged-out";
+export const LOGGED_OUT_EVENT = "ashito:logged-out";
 
 export async function api(path, { method = "GET", body } = {}) {
   const headers = {};

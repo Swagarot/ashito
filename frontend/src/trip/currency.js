@@ -54,7 +54,7 @@ export function totals(expenses, rates) {
 }
 
 // Rates kept on the device: totals still work offline, with the last rates.
-const idb = createStore("tripsync-rates", "rates");
+const idb = createStore("ashito-rates", "rates");
 
 export async function loadRates(base) {
   let stored = null;
