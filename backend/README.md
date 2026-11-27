@@ -27,9 +27,10 @@ In the image it also serves the built frontend (see `ashito/site.py`).
 | `ashito/places.py` | Place search and details via OpenStreetMap services + Wikipedia, cached |
 | `ashito/routes.py`, `transit.py` | Walk/bike/drive routes (OpenRouteService, key from `ORS_API_KEY`) and public transit (Transitous), cached |
 | `ashito/travelinfo.py` | Exchange rates (ECB via Frankfurter) and weather (Open-Meteo), cached |
+| `ashito/ai/` | AI providers behind one interface (`base.py`): Ollama native API, OpenAI-compatible, Anthropic (SDK), a fake for tests; `GET /ai/status`; `python -m ashito.ai.check` tries a tool call |
 | `ashito/health.py` | Liveness and readiness endpoints (the image's health check uses `/health/ready`) |
 | `migrations/` | Alembic migrations (`flask db ...`) |
-| `tests/` | pytest (242 tests); `test_isolation.py` proves users can't reach each other's data |
+| `tests/` | pytest (275 tests); `test_isolation.py` proves users can't reach each other's data |
 
 ## API (paths as Flask sees them; the site serves them under `/api`)
 

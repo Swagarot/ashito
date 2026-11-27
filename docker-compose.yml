@@ -20,6 +20,19 @@ services:
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-0}
       TRUST_CF_CONNECTING_IP: ${TRUST_CF_CONNECTING_IP:-false}
       TZ: ${TZ:-UTC}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_NUM_CTX: ${AI_NUM_CTX:-}
+      AI_MAX_TOKENS: ${AI_MAX_TOKENS:-}
+      AI_EFFORT: ${AI_EFFORT:-}
+      AI_TIMEOUT: ${AI_TIMEOUT:-}
+      AI_ANTHROPIC_FALLBACKS: ${AI_ANTHROPIC_FALLBACKS:-true}
+    extra_hosts:
+      # Lets AI_BASE_URL reach a server on this machine (e.g. Ollama) as
+      # host.docker.internal on Linux too (Docker Desktop has it built in).
+      - "host.docker.internal:host-gateway"
     volumes:
       # Photos and the generated secret key.
       - ${UPLOAD_LOCATION:-./library}:/data

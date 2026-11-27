@@ -82,6 +82,24 @@ All in `.env` (see `example.env` for every option):
   the app is reached directly.
 - `TRUST_CF_CONNECTING_IP`: `true` only behind a Cloudflare Tunnel.
 
+### AI (optional, in progress)
+
+An AI trip-planning assistant is being built. So far the server can connect
+to a model; there's no chat in the app yet. Set `AI_PROVIDER` and friends in
+`.env` (examples there) to use **Ollama**, anything **OpenAI-compatible** (LM
+Studio, vLLM, OpenRouter...) or **Anthropic**, then check that the model can
+call tools:
+
+```sh
+docker compose up -d
+docker compose exec server python -m ashito.ai.check
+```
+
+A server on this machine (Ollama, LM Studio) is reachable from the container
+as `host.docker.internal`. With Ollama, keep `AI_NUM_CTX` large enough
+(default 16384): Ollama silently drops the oldest messages when a
+conversation outgrows it.
+
 Offline use and installing the app need HTTPS (or `localhost`): put it behind
 a reverse proxy with a certificate, or a tunnel, to use it from your phone.
 

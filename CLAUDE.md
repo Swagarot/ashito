@@ -75,6 +75,19 @@ frontend 66 + lint. Re-verified the same way after the rename on 2026-11-27
      `SyncColumns` update.
    - Runs as a background job with steps saved in the DB (gunicorn has 1
      worker, 4 threads; a long request would block the app).
+   - **Step 1 done (2026-11-27):** `backend/ashito/ai/`: `base.py` (Message,
+     ToolCall, Tool, Reply, Provider, ProviderError; messages round-trip
+     through JSON), `ollama.py` (native, `num_ctx`, flags a full context),
+     `openai_compat.py`, `anthropic_provider.py` (official SDK 2.14, default
+     `claude-opus-5-5`, adaptive thinking, `AI_EFFORT`, server-side
+     fallbacks on the models that take them, auto prompt caching), `fake.py`.
+     An assistant `Message.raw` holds the provider's own reply, sent back
+     unchanged to that provider (Anthropic needs its thinking blocks back as
+     they were); others rebuild from the plain fields. Bad AI_* config turns
+     AI off with a log line, never stops the app. `GET /ai/status`;
+     `python -m ashito.ai.check` (needs no DB or key) tests a real tool
+     call. Tested against a fake Ollama through `host.docker.internal`; not
+     yet against Roye's real Ollama server.
    - Order: foundation and adapters → agent loop and tools → chat UI →
      web search (optional SearXNG container, `fetch_page` with SSRF
      protection) → MCP server (per-user API tokens) → later: clickable

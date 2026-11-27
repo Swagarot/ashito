@@ -22,6 +22,16 @@ def database_url():
     return os.environ.get("DATABASE_URL", "sqlite:///ashito-dev.db")
 
 
+def env_int(name, default):
+    value = os.environ.get(name, "").strip()
+    if not value:
+        return default
+    try:
+        return int(value)
+    except ValueError:
+        raise RuntimeError(f"{name} must be a whole number (got {value!r})")
+
+
 class Config:
     SQLALCHEMY_DATABASE_URI = database_url()
     # Check a pooled connection with a cheap round trip before using it, so a
@@ -51,3 +61,17 @@ class Config:
     # Defaults: nothing, the browser connects directly.
     TRUSTED_PROXIES = int(os.environ.get("TRUSTED_PROXIES", "0"))
     TRUST_CF_CONNECTING_IP = os.environ.get("TRUST_CF_CONNECTING_IP", "").lower() in ("1", "true", "yes")
+
+    # The AI provider (see ai/__init__.py). Off unless AI_PROVIDER is set.
+    AI_PROVIDER = os.environ.get("AI_PROVIDER", "")
+    AI_MODEL = os.environ.get("AI_MODEL", "")
+    AI_BASE_URL = os.environ.get("AI_BASE_URL", "")
+    AI_API_KEY = os.environ.get("AI_API_KEY", "")
+    # Ollama only: the context window. Ollama's default is small and it
+    # silently drops the oldest messages when a conversation outgrows it.
+    AI_NUM_CTX = env_int("AI_NUM_CTX", 16384)
+    AI_MAX_TOKENS = env_int("AI_MAX_TOKENS", None)
+    AI_EFFORT = os.environ.get("AI_EFFORT", "")
+    # Seconds to wait for one model reply (local models on a CPU are slow).
+    AI_TIMEOUT = env_int("AI_TIMEOUT", 300)
+    AI_ANTHROPIC_FALLBACKS = os.environ.get("AI_ANTHROPIC_FALLBACKS", "true").lower() not in ("0", "false", "no")
