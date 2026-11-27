@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { hasStoredChat, useAiStatus } from "../ai/session.js";
 import { Link, useNavigate } from "react-router";
 import { TripForm } from "../components/forms.jsx";
 import { formatRange } from "../dates.js";
@@ -8,11 +9,16 @@ import { dispatch, refreshList } from "../store/store.js";
 
 // Leaflet only loads once a card actually has something to show on a map.
 const MiniMap = lazy(() => import("../components/MiniMap.jsx"));
+const AiChat = lazy(() => import("../ai/AiChat.jsx"));
 
 export default function TripsPage() {
   const trips = useTripList(); // null = nothing downloaded yet
   const { online } = useStore();
   const [creating, setCreating] = useState(false);
+  // The AI chat: open again after a reload if a chat was going.
+  const [chatting, setChatting] = useState(hasStoredChat);
+  const ai = useAiStatus();
+  const canChat = ai?.enabled && online;
   const navigate = useNavigate();
 
   // Show the stored list right away, and fetch a fresh one in the background.
@@ -31,12 +37,25 @@ export default function TripsPage() {
     <main className="page wide">
       <div className="page-head">
         <h1>Your trips</h1>
-        {!creating && (
-          <button className="primary" onClick={() => setCreating(true)}>
-            New trip
-          </button>
-        )}
+        <div className="page-head-actions">
+          {canChat && !chatting && (
+            <button className="ai-button" onClick={() => setChatting(true)}>
+              Plan with AI
+            </button>
+          )}
+          {!creating && (
+            <button className="primary" onClick={() => setCreating(true)}>
+              New trip
+            </button>
+          )}
+        </div>
       </div>
+
+      {canChat && chatting && (
+        <Suspense fallback={null}>
+          <AiChat onClose={() => setChatting(false)} />
+        </Suspense>
+      )}
 
       {creating && (
         <div className="card">
@@ -52,12 +71,17 @@ export default function TripsPage() {
           <p className="muted">You're offline, and your trips haven't been downloaded to this device yet.</p>
         ))}
 
-      {trips?.length === 0 && !creating && (
+      {trips?.length === 0 && !creating && !chatting && (
         <div className="empty">
           <p>No trips yet.</p>
           <button className="primary" onClick={() => setCreating(true)}>
             Plan your first trip
           </button>
+          {canChat && (
+            <button className="ai-button" onClick={() => setChatting(true)}>
+              Or let AI plan it
+            </button>
+          )}
         </div>
       )}
 

@@ -89,7 +89,7 @@ frontend 66 + lint. Re-verified the same way after the rename on 2026-11-27
      call. Tested against a fake Ollama through `host.docker.internal`; not
      yet against Roye's real Ollama server.
    - **Step 2 done (2026-11-27), backend only:** `ai/agent.py` (turn loop,
-     max 15 model calls, retries, cancel, thread pool `AI_MAX_JOBS`,
+     max 30 model calls, retries, cancel, thread pool `AI_MAX_JOBS`,
      `AI_RUN_INLINE` in tests), `ai/tools.py` (12 tools: get_trip,
      search_places, get_weather, create_trip, update_trip, add/update_day,
      add/update_stop, add_idea, add_checklist_item, delete_item), `ai/api.py`
@@ -103,6 +103,17 @@ frontend 66 + lint. Re-verified the same way after the rename on 2026-11-27
      only history, good for caching). Tested live with qwen3.5:35b: planned
      a day (parallel searches, real coords, photos), rewrote a stop,
      confirmed a delete, undo on Postgres.
+   - **Step 3 started (2026-11-27): chat UI on the trips page** for planning
+     a new trip from scratch (`frontend/src/ai/`: `AiChat.jsx` lazy-loaded,
+     `chat.js` step → chat items + a tiny Markdown subset rendered as React
+     elements, never HTML, `session.js` status hook + remembered session in
+     localStorage `ashito.ai.newTripSession`). Polls every 1.5 s while
+     running, refreshes the trip list when a step changed a trip; Yes/No for
+     confirmations, Stop, Undo, "Open the trip". Checked in headless Chrome
+     against qwen3.5:35b: a Lisbon weekend in ~65-90 s, no console errors.
+     Not yet: the chat on the trip page itself (to change an existing trip).
+     Vitest only runs from PowerShell here (Git Bash's path makes it load
+     itself twice: "Cannot read properties of undefined (reading 'config')").
    - Order: foundation and adapters → agent loop and tools → chat UI →
      web search (optional SearXNG container, `fetch_page` with SSRF
      protection) → MCP server (per-user API tokens) → later: clickable

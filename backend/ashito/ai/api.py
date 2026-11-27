@@ -63,6 +63,7 @@ def session_dict(session):
         "id": str(session.id),
         "trip_id": str(session.trip_id) if session.trip_id else None,
         "status": session.status,
+        "cancel_requested": session.cancel_requested,
         "error": session.error,
         "question": (session.pending or {}).get("question") if session.status == "confirm" else None,
         "provider": session.provider,

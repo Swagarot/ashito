@@ -28,7 +28,7 @@ from .tools import Context, NeedsConfirmation, overview, run_tool, tools_for
 
 log = logging.getLogger(__name__)
 
-MAX_MODEL_CALLS = 15  # per turn: enough for a day plan, a stop on runaway loops
+MAX_MODEL_CALLS = 30  # per turn: enough to plan a whole trip from scratch; a stop on runaway loops
 RETRY_DELAYS = (2, 8)  # seconds before retrying a retryable provider error
 
 SYSTEM = """You are Ashito's trip-planning assistant. You plan the user's trip by changing it directly with your tools, and the user watches it update as you work. Today is {today}.
