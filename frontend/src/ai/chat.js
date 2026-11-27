@@ -1,3 +1,5 @@
+import { distanceKm } from "../geo.js";
+
 // Pure helpers for the AI chat (AiChat.jsx): turning the session's saved
 // steps into what the chat shows, and a tiny Markdown subset for the AI's
 // answers. No HTML is ever built from the model's text: everything becomes
@@ -122,15 +124,28 @@ function cursorLabel(call) {
   }
 }
 
-const coordsOf = (a) =>
-  a && typeof a.lat === "number" && typeof a.lng === "number" ? { lat: a.lat, lng: a.lng } : null;
+// A point in a call's arguments: lat/lng, or a new trip's destination.
+function coordsOf(a) {
+  if (a && typeof a.lat === "number" && typeof a.lng === "number") return { lat: a.lat, lng: a.lng };
+  if (a && typeof a.dest_lat === "number" && typeof a.dest_lng === "number") return { lat: a.dest_lat, lng: a.dest_lng };
+  return null;
+}
+
+// Search results this far from where the AI works aren't shown: a search for
+// "Jerusalem" also finds towns of that name in the US, and pins there would
+// only confuse (and pull the map across the world).
+const GHOST_KM = 50;
+
+const nearest = (places, to) =>
+  to ? places.reduce((best, p) => (distanceKm(p, to) < distanceKm(best, to) ? p : best)) : places[0];
 
 // Steps -> {cursor, ghosts, touched} for the map, only while the AI works:
 //   cursor:  {lat, lng, label} where it's working now (the last place it
 //            looked at or touched), with what it's doing;
-//   ghosts:  the places its latest search found, as faint pins;
+//   ghosts:  the places its latest search found near there, as faint pins;
 //   touched: refs (id prefixes) of rows it just wrote, to make them glow.
-export function aiActivity(steps, running) {
+// `home`: where the trip is ({lat, lng}, its destination), if known.
+export function aiActivity(steps, running, home = null) {
   const none = { cursor: null, ghosts: [], touched: [] };
   if (!running) return none;
   let start = 0;
@@ -140,7 +155,7 @@ export function aiActivity(steps, running) {
   const turn = steps.slice(start);
   const results = new Map(turn.filter((s) => s.role === "tool").map((s) => [s.call_id, s]));
 
-  let where = null; // the last place it looked at or touched
+  let where = home; // the last place it looked at or touched
   let ghosts = [];
   const touched = [];
   let pending = null; // the first call still waiting for its result
@@ -155,8 +170,10 @@ export function aiActivity(steps, running) {
       }
       const places = result.data?.places;
       if (call.name === "search_places" && places?.length) {
-        ghosts = places;
-        where = coordsOf(call.arguments) ?? places[0];
+        // A search around a point is about that point; otherwise about the
+        // result nearest to where the AI was working (the trip).
+        where = coordsOf(call.arguments) ?? nearest(places, where);
+        ghosts = places.filter((p) => distanceKm(p, where) <= GHOST_KM);
       }
       if (WRITES.has(call.name) && !result.is_error) {
         const ref = result.data?.ref ?? call.arguments?.stop;

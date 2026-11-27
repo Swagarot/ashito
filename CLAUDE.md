@@ -143,6 +143,14 @@ frontend 66 + lint. Re-verified the same way after the rename on 2026-11-27
      AiCamera frames cursor + ghosts in the visible area (max zoom 14, hands
      off 8 s after the user moves the map). Live: 5 days in Tokyo in one
      turn (228 s, 15 stops, notes saved); a new chat resumed from the notes.
+   - Zoom fix after Roye's report (world view, "Thinking" over Israel,
+     ghost pins in the US from a "Jerusalem" search): ghosts only within
+     50 km of where the AI works, an unanchored search follows the result
+     nearest the trip, the cursor starts at the trip's destination, and the
+     camera also zooms IN when the map is 3+ levels further out than the
+     work needs (single point framed at city level, +-0.04 deg). Prompt:
+     don't ask for exact dates, rough time is enough, decide when told to
+     (qwen kept asking for exact dates).
    - Order: foundation and adapters → agent loop and tools → chat UI →
      web search (optional SearXNG container, `fetch_page` with SSRF
      protection) → MCP server (per-user API tokens) → later: clickable

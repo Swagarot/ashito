@@ -104,4 +104,31 @@ describe("aiActivity", () => {
   it("has no cursor before it has looked anywhere", () => {
     expect(aiActivity(steps.slice(0, 4), true).cursor).toBe(null);
   });
+
+  it("starts at the trip's destination, or where a new trip is created", () => {
+    const home = { lat: 31.77, lng: 35.21 };
+    expect(aiActivity(steps.slice(0, 4), true, home).cursor).toEqual({ ...home, label: "Thinking" });
+    const creating = [
+      { seq: 1, role: "user", text: "Israel" },
+      { seq: 2, role: "assistant", tool_calls: [{ id: "t", name: "create_trip", arguments: { name: "Israel", dest_lat: 31.7, dest_lng: 35.2 } }] },
+    ];
+    expect(aiActivity(creating, true).cursor).toEqual({ lat: 31.7, lng: 35.2, label: "Creating the trip" });
+  });
+
+  it("only shows search results near where it works, and picks the one nearest the trip", () => {
+    const israel = { name: "Jerusalem", lat: 31.77, lng: 35.21 };
+    const ohio = { name: "Jerusalem", lat: 39.85, lng: -81.09 };
+    const nearIsrael = { name: "Old City", lat: 31.776, lng: 35.234 };
+    const search = [
+      { seq: 1, role: "user", text: "two weeks in Israel" },
+      { seq: 2, role: "assistant", tool_calls: [{ id: "s", name: "search_places", arguments: { query: "Jerusalem" } }] },
+      { seq: 3, role: "tool", call_id: "s", data: { places: [ohio, israel, nearIsrael] } },
+    ];
+    // With the trip in Israel: the Israeli result, and only results near it.
+    const act = aiActivity(search, true, { lat: 32.0, lng: 34.8 });
+    expect(act.cursor).toMatchObject({ lat: israel.lat, lng: israel.lng });
+    expect(act.ghosts).toEqual([israel, nearIsrael]);
+    // Without a trip location: the first result, still only its neighbours.
+    expect(aiActivity(search, true).ghosts).toEqual([ohio]);
+  });
 });

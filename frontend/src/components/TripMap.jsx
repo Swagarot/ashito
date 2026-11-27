@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef } from "react";
+import L from "leaflet";
 import { MapContainer, Marker, Polyline, Tooltip, useMap, ZoomControl } from "react-leaflet";
 import { dayColor } from "../colors.js";
 import { distanceKm } from "../geo.js";
@@ -60,6 +61,7 @@ function FitTo({ points, fallback, paused }) {
 // moved the map yourself.
 const AI_MAX_ZOOM = 14;
 const HANDS_OFF_MS = 8000;
+const ZOOMED_OUT_BY = 3; // zoom levels further out than the work needs before it zooms in
 
 function AiCamera({ ai }) {
   const map = useMap();
@@ -78,7 +80,8 @@ function AiCamera({ ai }) {
     };
   }, [map]);
 
-  const focus = [...(ai?.ghosts ?? []), ...(ai?.cursor ? [ai.cursor] : [])].map((p) => [p.lat, p.lng]);
+  // The place it's working on and the search results near it.
+  const focus = [...(ai?.cursor ? [ai.cursor] : []), ...(ai?.ghosts ?? [])].map((p) => [p.lat, p.lng]);
   const key = focus.map(([lat, lng]) => `${lat.toFixed(4)},${lng.toFixed(4)}`).join("|");
   useEffect(() => {
     if (!focus.length) return;
@@ -94,8 +97,16 @@ function AiCamera({ ai }) {
           p.x <= size.x - padding.paddingBottomRight[0] && p.y <= size.y - padding.paddingBottomRight[1]
         );
       };
-      if (focus.every(inView)) return;
-      const target = focus.length === 1 ? around(focus[0], 0.01) : focus;
+      // One point: show the area around it (a city block would lose the context).
+      const target = L.latLngBounds(focus.length === 1 ? around(focus[0], 0.04) : focus);
+      const room = L.point(
+        padding.paddingTopLeft[0] + padding.paddingBottomRight[0],
+        padding.paddingTopLeft[1] + padding.paddingBottomRight[1],
+      );
+      const wanted = Math.min(map.getBoundsZoom(target, false, room), AI_MAX_ZOOM);
+      // Move when something is out of view, or when the map is so far out
+      // (the whole world) that you can't see what it's doing.
+      if (focus.every(inView) && map.getZoom() >= wanted - ZOOMED_OUT_BY) return;
       map.flyToBounds(target, { ...padding, maxZoom: AI_MAX_ZOOM, duration: 0.9 });
     }, 400);
     return () => clearTimeout(timer);

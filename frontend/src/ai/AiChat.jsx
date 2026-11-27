@@ -43,6 +43,10 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
   // server's copy is the whole story).
   const { baseTrips } = useStore();
   const notes = tripId ? baseTrips[tripId]?.ai_notes : null;
+  // Where the trip is: the map's AI cursor starts there.
+  const dest = tripId ? baseTrips[tripId] : null;
+  const homeLat = dest?.dest_lat ?? null;
+  const homeLng = dest?.dest_lng ?? null;
   const refresh = useCallback(() => (tripId ? refreshTrip(tripId) : refreshList()), [tripId]);
 
   // Fetch the session's new steps (all of them when `reset`).
@@ -96,8 +100,9 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
 
   // Tell the map what the AI is doing (nothing once it's done).
   useEffect(() => {
-    onActivity?.(aiActivity(steps, running));
-  }, [steps, running, onActivity]);
+    const home = homeLat != null ? { lat: homeLat, lng: homeLng } : null;
+    onActivity?.(aiActivity(steps, running, home));
+  }, [steps, running, onActivity, homeLat, homeLng]);
   useEffect(() => () => onActivity?.(aiActivity([], false)), [onActivity]);
 
   async function act(fn) {
