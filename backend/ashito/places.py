@@ -34,7 +34,7 @@ from .extensions import limiter
 
 bp = Blueprint("places", __name__, url_prefix="/places")
 
-USER_AGENT = "Ashito/1.0 (self-hosted trip planner)"
+USER_AGENT = "Ashito/1.0 (+https://github.com/Swagarot/ashito)"
 TIMEOUT = 6  # seconds per outside call; the user is waiting on it
 
 PHOTON = "https://photon.komoot.io/api/"

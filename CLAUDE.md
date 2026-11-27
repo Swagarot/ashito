@@ -20,8 +20,9 @@ on 2026-11-27: no app on either store, only empty personal GitHub repos,
 ashito.app and ashito.dev not in DNS (ashito.com is registered by someone).
 Everything was renamed, including the backend package (`backend/ashito`),
 browser storage keys (`ashito.*`) and the DB user/name defaults. The folder
-is still called `tripsync-aio`. The places User-Agent has no contact URL yet;
-add the repo URL once it exists.
+is `ashito`. Public repo: https://github.com/Swagarot/ashito (AGPL-3.0,
+published 2026-11-27). Commits use the GitHub noreply address (set in this
+repo's git config); never the personal email.
 
 ## How it works (differences from the cluster version)
 
@@ -52,7 +53,7 @@ frontend 66 + lint.
 ## Rules
 
 - Never commit secrets, tokens, keys, personal data or internal IPs.
-- Don't push or create the GitHub repo without Roye's go-ahead.
+- Ask before pushing; the repo is public.
 
 ## Plans
 

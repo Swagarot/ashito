@@ -1,6 +1,4 @@
-# Ashito (self-hosted)
-
-> Working name: the app will be renamed before its first public release.
+# Ashito
 
 A map-first trip planner you host yourself: plan trips day by day, keep ideas,
 expenses (split between travellers), a checklist, lodgings and photos, and
@@ -15,7 +13,7 @@ image) and PostgreSQL.
 Needs Docker with the Compose plugin.
 
 ```sh
-git clone <this repo> ashito && cd ashito
+git clone https://github.com/Swagarot/ashito.git && cd ashito
 cp example.env .env        # then set DB_PASSWORD (any long random string)
 docker compose up -d       # builds the image the first time
 ```
@@ -86,3 +84,7 @@ cd backend && python -m venv .venv && .venv/Scripts/pip install -r requirements-
 .venv/Scripts/python -m pytest      # in-memory SQLite
 cd ../frontend && npm ci && npm test && npm run dev   # :5173, proxies /api to :5000
 ```
+
+## License
+
+[AGPL-3.0](LICENSE). If you run a modified version for others, share your changes under the same license.
