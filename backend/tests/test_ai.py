@@ -316,7 +316,7 @@ def test_anthropic_without_fallbacks_and_stop_reasons():
 
 def test_anthropic_rebuilds_turns_from_other_providers():
     client = FakeAnthropicClient({"stop_reason": "end_turn", "content": [{"type": "text", "text": "ok"}]})
-    turn = FakeProvider().call("get_weather", text="Let me look.", city="Oslo").message
+    turn = FakeProvider().call("get_weather", _say="Let me look.", city="Oslo").message
     turn.raw = {"provider": "ollama", "message": {}}
     AnthropicProvider("claude-opus-5-5", client=client).chat("s", [Message.user("x"), turn], [])
     assert client.sent[0]["messages"][1] == {"role": "assistant", "content": [

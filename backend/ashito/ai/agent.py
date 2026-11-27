@@ -1,0 +1,225 @@
+"""The agent loop, run as a background job.
+
+A turn: the user's message (with the trip's current state attached) goes to
+the model; the model answers or calls tools; tool results go back; repeat
+until it answers, asks the user to confirm something, hits the step limit, or
+is cancelled. Every message is saved as an AiStep as it happens, so the chat
+can show progress by polling, and the history survives a restart.
+
+Jobs run in a small thread pool inside the server process: gunicorn has one
+worker with four threads, and a model turn can take minutes, far too long to
+hold a request open. If the server restarts mid-turn, the session is marked
+interrupted the next time someone looks at it (api.py); its saved steps stay.
+"""
+import dataclasses
+import datetime as dt
+import logging
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+from flask import current_app
+from sqlalchemy import func, select
+
+from ..extensions import db
+from ..models import AiSession, AiStep, Trip
+from .base import REFUSAL, MAX_TOKENS, TOOL_CALLS, Message, ProviderError, ToolCall
+from .tools import Context, NeedsConfirmation, overview, run_tool, tools_for
+
+log = logging.getLogger(__name__)
+
+MAX_MODEL_CALLS = 15  # per turn: enough for a day plan, a stop on runaway loops
+RETRY_DELAYS = (2, 8)  # seconds before retrying a retryable provider error
+
+SYSTEM = """You are Ashito's trip-planning assistant. You plan the user's trip by changing it directly with your tools, and the user watches it update as you work. Today is {today}.
+
+How to work:
+- Each user message comes with the trip as it is right now, between <trip> tags. Items have refs in [brackets]; days are numbered from 1.
+- Before adding a place, look it up with search_places and use its lat, lng and osm_ref. Never make up coordinates.
+- Make the changes yourself instead of describing them; take as many steps as the request needs.
+- Plan days people enjoy: not too many stops, nearby places together, sensible times, travel between them in mind.
+- If something important is unclear (dates, pace, interests), ask one short question instead of guessing.
+- Deleting something the user made asks them first. That is normal; carry on with their answer.
+- When you're done, reply in a few sentences: what you changed and anything worth checking. Reply in the user's language."""  # noqa: E501
+
+
+def system_prompt():
+    return SYSTEM.format(today=dt.date.today().isoformat())
+
+
+# --- Steps ---------------------------------------------------------------------------
+
+def add_step(session, role, message=None, summary=None, changed=False):
+    seq = (db.session.scalar(select(func.max(AiStep.seq)).where(AiStep.session_id == session.id)) or 0) + 1
+    step = AiStep(session_id=session.id, seq=seq, role=role, message=message.to_dict() if message else {},
+                  summary=summary[:500] if summary else None, changed=changed)
+    db.session.add(step)
+    db.session.commit()
+    return step
+
+
+def history(session):
+    steps = db.session.scalars(
+        select(AiStep).where(AiStep.session_id == session.id, AiStep.role != "notice").order_by(AiStep.seq)
+    )
+    return [Message.from_dict(s.message) for s in steps]
+
+
+def user_message(session, text):
+    """The user's words with the trip's current state in front: the model
+    sees what the trip looks like now, including the user's own edits."""
+    trip = db.session.get(Trip, session.trip_id) if session.trip_id else None
+    return Message.user(f"<trip>\n{overview(trip)}\n</trip>\n\n{text}")
+
+
+def repair(session):
+    """Every tool call must have a result before the next model call. Give
+    the ones left without (an interrupted job, a confirmation the user
+    skipped by writing something else) a result that says so."""
+    answered, unanswered = set(), []
+    for m in history(session):
+        if m.role == "tool":
+            answered.add(m.tool_call_id)
+        elif m.role == "assistant":
+            unanswered += m.tool_calls
+    for call in unanswered:
+        if call.id not in answered:
+            add_step(session, "tool", Message.tool_result(call, "Not done: the user moved on before this ran."))
+    session.pending = None
+
+
+# --- Running jobs ----------------------------------------------------------------------
+
+_executor = None
+_executor_lock = threading.Lock()
+_running = set()  # session ids with a live job in this process
+
+
+def executor(app):
+    global _executor
+    with _executor_lock:
+        if _executor is None:
+            _executor = ThreadPoolExecutor(max_workers=app.config.get("AI_MAX_JOBS") or 2,
+                                           thread_name_prefix="ai-job")
+        return _executor
+
+
+def is_alive(session_id):
+    return session_id in _running
+
+
+def start(session, approve=None):
+    """Run the session's turn in the background (or right here in tests).
+    `approve`: the user's answer to a pending confirmation."""
+    app = current_app._get_current_object()
+    if app.config.get("AI_RUN_INLINE"):
+        run(session.id, approve)
+        return
+    _running.add(session.id)
+
+    def job():
+        with app.app_context():
+            try:
+                run(session.id, approve)
+            finally:
+                _running.discard(session.id)
+                db.session.remove()
+    executor(app).submit(job)
+
+
+def run(session_id, approve=None):
+    session = db.session.get(AiSession, session_id)
+    try:
+        turn(session, approve)
+    except ProviderError as e:
+        db.session.rollback()
+        finish(session, "failed", error=str(e))
+    except Exception:
+        log.exception("AI session %s failed", session_id)
+        db.session.rollback()
+        finish(session, "failed", error="Something went wrong on the server. Try again.")
+
+
+def finish(session, status, error=None, notice=None):
+    session = db.session.get(AiSession, session.id)
+    if notice:
+        add_step(session, "notice", summary=notice)
+    session.status, session.error, session.cancel_requested = status, error, False
+    if status != "confirm":
+        session.pending = None
+    db.session.commit()
+
+
+def cancelled(session):
+    db.session.refresh(session)
+    return session.cancel_requested
+
+
+def chat(provider, session):
+    delays = list(RETRY_DELAYS)
+    while True:
+        try:
+            return provider.chat(system_prompt(), history(session), tools_for(session))
+        except ProviderError as e:
+            if not e.retryable or not delays:
+                raise
+            time.sleep(delays.pop(0))
+
+
+def turn(session, approve=None):
+    provider = current_app.extensions.get("ai")
+    if provider is None:
+        return finish(session, "failed", error="AI is turned off on the server.")
+
+    if approve is not None:
+        pending = session.pending or {}
+        calls = [ToolCall(**c) for c in pending.get("calls", [])]
+        session.pending = None
+        if calls and not process(session, calls, approved=approve, question=pending.get("question")):
+            return
+
+    for _ in range(MAX_MODEL_CALLS):
+        if cancelled(session):
+            return finish(session, "idle", notice="Stopped.")
+        reply = chat(provider, session)
+        add_step(session, "assistant", reply.message)
+        if reply.stop == REFUSAL:
+            return finish(session, "idle", notice="The model declined to answer that.")
+        if reply.stop == MAX_TOKENS and not reply.message.tool_calls:
+            note = "The answer was cut off (too long for the model's limit)."
+            if reply.usage.get("near_context_limit"):
+                note = "The conversation is too long for the model's context (AI_NUM_CTX). Start a new chat."
+            return finish(session, "idle", notice=note)
+        if reply.stop != TOOL_CALLS:
+            if reply.usage.get("near_context_limit"):
+                return finish(session, "idle", notice="The conversation is nearly too long for the model; "
+                                                      "it may forget the start. Consider a new chat.")
+            return finish(session, "idle")
+        if not process(session, reply.message.tool_calls):
+            return
+    finish(session, "idle", notice=f"Paused after {MAX_MODEL_CALLS} steps. Say “continue” to go on.")
+
+
+def process(session, calls, approved=None, question=None):
+    """Run tool calls in order and save their results. The first call may
+    carry the user's answer to a confirmation. Returns False when it paused
+    for a new confirmation."""
+    for i, call in enumerate(calls):
+        if i == 0 and approved is False:
+            add_step(session, "tool", Message.tool_result(call, "The user said no, so this was not done. "
+                                                                "Don't ask again; carry on without it."),
+                     summary=f"You said no: {question}" if question else "You said no")
+            continue
+        ctx = Context(session, confirmed=(i == 0 and approved is True))
+        try:
+            text, summary, changed, is_error = run_tool(ctx, call)
+        except NeedsConfirmation as q:
+            session.pending = {"calls": [dataclasses.asdict(c) for c in calls[i:]], "question": q.question}
+            finish(session, "confirm")
+            return False
+        except Exception:
+            log.exception("AI tool %s failed", call.name)
+            db.session.rollback()
+            text, summary, changed, is_error = "Error: the tool failed on the server.", None, False, True
+        add_step(session, "tool", Message.tool_result(call, text, is_error=is_error), summary=summary, changed=changed)
+    return True

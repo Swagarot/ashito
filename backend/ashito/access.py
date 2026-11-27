@@ -36,9 +36,10 @@ def visible_trips():
     )
 
 
-def role_in(trip):
-    """owner / editor / viewer, or None if the user has no access."""
-    me = current_user_id()
+def role_in(trip, user_id=None):
+    """owner / editor / viewer, or None if the user has no access. The
+    logged-in user, or `user_id` (the AI's background job has no request)."""
+    me = user_id or current_user_id()
     if trip.user_id == me:
         return OWNER
     return db.session.scalar(

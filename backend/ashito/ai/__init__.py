@@ -98,3 +98,6 @@ def status():
             body["error"] = "AI is set up incorrectly on the server; see its log."
         return jsonify(body)
     return jsonify({"enabled": True, "provider": provider.name, "model": provider.model})
+
+
+from . import api  # noqa: E402,F401  (the chat's routes, on the same blueprint)

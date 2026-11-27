@@ -31,7 +31,9 @@ class FakeProvider(Provider):
     def text(content):
         return Reply(Message("assistant", content), END, {"input_tokens": 0, "output_tokens": 0})
 
-    def call(self, name, text="", **arguments):
-        tool_call = ToolCall(id=f"fake_{next(self._ids)}", name=name, arguments=arguments)
-        message = Message("assistant", text, tool_calls=[tool_call])
+    def call(self, tool, /, _say="", **arguments):
+        """A reply calling `tool` with `arguments` (which may well include
+        "name" or "text"), optionally saying `_say` too."""
+        tool_call = ToolCall(id=f"fake_{next(self._ids)}", name=tool, arguments=arguments)
+        message = Message("assistant", _say, tool_calls=[tool_call])
         return Reply(message, TOOL_CALLS, {"input_tokens": 0, "output_tokens": 0})

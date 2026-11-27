@@ -27,10 +27,11 @@ In the image it also serves the built frontend (see `ashito/site.py`).
 | `ashito/places.py` | Place search and details via OpenStreetMap services + Wikipedia, cached |
 | `ashito/routes.py`, `transit.py` | Walk/bike/drive routes (OpenRouteService, key from `ORS_API_KEY`) and public transit (Transitous), cached |
 | `ashito/travelinfo.py` | Exchange rates (ECB via Frankfurter) and weather (Open-Meteo), cached |
-| `ashito/ai/` | AI providers behind one interface (`base.py`): Ollama native API, OpenAI-compatible, Anthropic (SDK), a fake for tests; `GET /ai/status`; `python -m ashito.ai.check` tries a tool call |
+| `ashito/ai/` | AI providers behind one interface (`base.py`): Ollama native API, OpenAI-compatible, Anthropic (SDK), a fake for tests; `python -m ashito.ai.check` tries a tool call |
+| `ashito/ai/agent.py`, `tools.py`, `api.py` | The trip-planning agent: background turns with every step saved, 12 tools limited to one trip, a question before deleting your items, undo from a change log |
 | `ashito/health.py` | Liveness and readiness endpoints (the image's health check uses `/health/ready`) |
 | `migrations/` | Alembic migrations (`flask db ...`) |
-| `tests/` | pytest (275 tests); `test_isolation.py` proves users can't reach each other's data |
+| `tests/` | pytest (299 tests); `test_isolation.py` proves users can't reach each other's data |
 
 ## API (paths as Flask sees them; the site serves them under `/api`)
 
@@ -74,6 +75,13 @@ GET    /places/<N|W|R><osm id>       details: hours, website, photo, description
 GET    /places/photo?url=            Wikimedia photo through the backend
 POST   /routes  {mode: walk|bike|drive|transit, points: [[lat, lng], ...], date?}
 GET    /rates?base=ILS           GET /weather?lat=&lng=
+
+AI (when AI_PROVIDER is set; a session is only ever visible to the user who started it)
+GET    /ai/status                {enabled, provider, model}
+POST   /ai/sessions              {trip_id?}  (editor; no trip: the AI may create one)
+GET    /ai/sessions?trip_id=     GET /ai/sessions/<id>?after=<seq>   (poll: new steps only)
+POST   /ai/sessions/<id>/messages {text}  -> 202, the turn runs in the background
+POST   /ai/sessions/<id>/confirm {approve}   POST /ai/sessions/<id>/cancel   POST /ai/sessions/<id>/undo
 
 Health and metrics
 GET    /health  /health/live  /health/ready  /metrics   (/metrics: not served by the site)   

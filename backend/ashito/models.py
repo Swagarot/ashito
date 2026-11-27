@@ -37,6 +37,19 @@ class SyncColumns:
     deleted_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class AiMark:
+    """Which AI session made the row (null = a person did). The app shows a
+    mark on it, and the AI may delete its own rows without asking. A plain
+    column, not a foreign key: ai_sessions points at trips, and a cycle of
+    foreign keys complicates creating and dropping the tables."""
+
+    ai_session_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+
+
+def ai_mark(row):
+    return str(row.ai_session_id) if row.ai_session_id else None
+
+
 class User(db.Model):
     __tablename__ = "users"
 
@@ -69,7 +82,7 @@ class AuthSession(db.Model):
     revoked_reason: Mapped[str | None] = mapped_column(String(16))
 
 
-class Trip(SyncColumns, db.Model):
+class Trip(SyncColumns, AiMark, db.Model):
     __tablename__ = "trips"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -110,6 +123,7 @@ class Trip(SyncColumns, db.Model):
             "dest_lng": self.dest_lng,
             "dest_zoom": self.dest_zoom,
             "home_currency": self.home_currency,
+            "ai_session_id": ai_mark(self),
             "created_at": iso(self.created_at),
             "updated_at": iso(self.updated_at),
         }
@@ -140,7 +154,7 @@ class TripMember(db.Model):
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
-class Day(SyncColumns, db.Model):
+class Day(SyncColumns, AiMark, db.Model):
     __tablename__ = "days"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -166,6 +180,7 @@ class Day(SyncColumns, db.Model):
             "title": self.title,
             "notes": self.notes,
             "travel_mode": self.travel_mode,
+            "ai_session_id": ai_mark(self),
             "updated_at": iso(self.updated_at),
         }
         if include_stops:
@@ -173,7 +188,7 @@ class Day(SyncColumns, db.Model):
         return data
 
 
-class Stop(SyncColumns, db.Model):
+class Stop(SyncColumns, AiMark, db.Model):
     __tablename__ = "stops"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -227,6 +242,7 @@ class Stop(SyncColumns, db.Model):
             # Signed links to your photos (see photos.py). Imported here to
             # avoid a circular import (photos.py imports the models).
             "photos": [_photo_dict(p) for p in self.photos if p.deleted_at is None],
+            "ai_session_id": ai_mark(self),
             "updated_at": iso(self.updated_at),
         }
 
@@ -235,12 +251,13 @@ class Stop(SyncColumns, db.Model):
 # Same rules as days and stops: client-chosen UUIDs, updated_at, soft delete,
 # and ownership through the trip (see extras.py).
 
-class TripChild(SyncColumns):
+class TripChild(SyncColumns, AiMark):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     trip_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"), index=True)
 
     def base_dict(self):
-        return {"id": str(self.id), "trip_id": str(self.trip_id), "updated_at": iso(self.updated_at)}
+        return {"id": str(self.id), "trip_id": str(self.trip_id), "ai_session_id": ai_mark(self),
+                "updated_at": iso(self.updated_at)}
 
 
 class SavedPlace(TripChild, db.Model):
@@ -342,3 +359,64 @@ class Lodging(TripChild, db.Model):
             "check_out": iso(self.check_out),
             "bookends": bool(self.bookends),
         }
+
+
+# --- The AI trip-planning agent (ai/agent.py) ----------------------------------
+
+class AiSession(db.Model):
+    """One conversation with the AI about one trip. It can only touch that
+    trip (or, started without one, the single trip it creates)."""
+    __tablename__ = "ai_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    trip_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"), index=True)
+    # idle: waiting for the user. running: a background job is working.
+    # confirm: paused until the user approves or declines `pending`.
+    # failed: the last turn stopped on an error (a new message starts over).
+    status: Mapped[str] = mapped_column(String(16), default="idle")
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # status confirm: the tool calls still to run, the first one needing a yes.
+    pending: Mapped[dict | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(Text)
+    provider: Mapped[str] = mapped_column(String(32))
+    model: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class AiStep(db.Model):
+    """One message of a session, in order: what the user said, what the model
+    answered (and which tools it called), each tool's result. The model's
+    history is rebuilt from these, so a background job can resume."""
+    __tablename__ = "ai_steps"
+    __table_args__ = (db.UniqueConstraint("session_id", "seq"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ai_sessions.id", ondelete="CASCADE"), index=True)
+    seq: Mapped[int] = mapped_column(Integer)
+    role: Mapped[str] = mapped_column(String(16))  # user / assistant / tool
+    # ai.base.Message.to_dict(): exactly what the model saw.
+    message: Mapped[dict] = mapped_column(JSON)
+    # For the chat: the user's own words (the model also got the trip's
+    # current state), or what a tool did ("Added Kinkaku-ji to day 2").
+    summary: Mapped[str | None] = mapped_column(String(500))
+    changed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AiChange(db.Model):
+    """A row the AI created or changed, with its state from before (null =
+    the AI created it). Undo puts these back, newest first, and skips a row
+    someone changed after the AI did."""
+    __tablename__ = "ai_changes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ai_sessions.id", ondelete="CASCADE"), index=True)
+    table: Mapped[str] = mapped_column(String(32))
+    row_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    before: Mapped[dict | None] = mapped_column(JSON)
+    # The row's updated_at right after the AI's write.
+    after_updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    undone: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

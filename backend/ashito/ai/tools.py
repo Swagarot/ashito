@@ -1,0 +1,641 @@
+"""The agent's tools: what the AI can look up and change.
+
+Guardrails, all enforced here rather than trusted to the model:
+- A session works on ONE trip (session.trip_id). Every lookup goes through
+  that trip's own rows, so an id from another trip simply isn't found. A
+  session started without a trip can create exactly one, then works on it.
+- Nothing here touches sharing, members, invites, expenses or the account.
+- The user's role is checked on every call (it can change mid-session): an
+  editor can change the trip's contents, only the owner can rename it.
+- Deleting something a person made needs the user's yes (NeedsConfirmation);
+  the AI may delete what it made itself in this session.
+- Every write records the row's state from before (AiChange), for undo, and
+  goes through the ORM, so updated_at changes and other devices sync it.
+
+Rows are named to the model by short refs: the first 8 hex digits of the id.
+Days are named by number (1 = the first day), which local models get right
+far more often than ids.
+"""
+import datetime as dt
+import json
+import uuid
+from decimal import Decimal
+
+from sqlalchemy import select
+
+from .. import places, travelinfo
+from ..access import EDITOR, OWNER, RANK, VIEWER, role_in
+from ..extensions import db
+from ..extras import KINDS
+from ..models import AiChange, ChecklistItem, Day, Lodging, SavedPlace, Stop, Trip, utcnow
+from ..trips import DAY_FIELDS, STOP_FIELDS, TRIP_FIELDS, check_dates, next_position
+from ..validation import ValidationError, load
+from .base import Tool
+
+
+class ToolError(Exception):
+    """A problem the model should hear about and can fix (bad ref, bad value)."""
+
+
+class NeedsConfirmation(Exception):
+    """The call needs the user's yes first. `question` is shown to them."""
+
+    def __init__(self, question):
+        super().__init__(question)
+        self.question = question
+
+
+class Context:
+    def __init__(self, session, confirmed=False):
+        self.session = session
+        self.user_id = session.user_id
+        # The user already said yes to this call.
+        self.confirmed = confirmed
+
+    @property
+    def trip(self):
+        if self.session.trip_id is None:
+            return None
+        trip = db.session.get(Trip, self.session.trip_id)
+        return trip if trip is not None and trip.deleted_at is None else None
+
+    def require(self, need=EDITOR):
+        trip = self.trip
+        if trip is None:
+            raise ToolError("There is no trip yet. Create one with create_trip first.")
+        role = role_in(trip, self.user_id)
+        if role is None:
+            raise ToolError("The user no longer has access to this trip.")
+        if RANK[role] < RANK[need]:
+            raise ToolError("Only the trip's owner can do that." if need == OWNER
+                            else "The user can only view this trip, not change it.")
+        return trip
+
+
+# --- Change log (undo) --------------------------------------------------------------
+
+TABLES = {m.__tablename__: m for m in (Trip, Day, Stop, SavedPlace, ChecklistItem, Lodging)}
+SKIP = {"id", "created_at", "updated_at"}
+
+
+def to_json(value):
+    if isinstance(value, (dt.date, dt.time, dt.datetime)):
+        return value.isoformat()
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if isinstance(value, Decimal):
+        return str(value)
+    return value
+
+
+def from_json(column, value):
+    if value is None:
+        return None
+    kind = column.type.python_type
+    if kind is dt.datetime:
+        return dt.datetime.fromisoformat(value)
+    if kind is dt.date:
+        return dt.date.fromisoformat(value)
+    if kind is dt.time:
+        return dt.time.fromisoformat(value)
+    if kind is uuid.UUID:
+        return uuid.UUID(value)
+    if kind is Decimal:
+        return Decimal(value)
+    return value
+
+
+def snapshot(row):
+    return {c.key: to_json(getattr(row, c.key)) for c in row.__table__.columns if c.key not in SKIP}
+
+
+def restore(row, before):
+    columns = {c.key: c for c in row.__table__.columns}
+    for key, value in before.items():
+        if key in columns:
+            setattr(row, key, from_json(columns[key], value))
+
+
+def same_time(a, b):
+    """Equal instants, whether or not the database kept the timezone (SQLite doesn't)."""
+    if a is None or b is None:
+        return a is b
+    norm = lambda t: t.replace(tzinfo=None) if t.tzinfo is None else t.astimezone(dt.timezone.utc).replace(tzinfo=None)  # noqa: E731,E501
+    return norm(a) == norm(b)
+
+
+class Changes:
+    """Collects the rows one tool call writes, then logs them after the flush
+    (when each row's new updated_at is known)."""
+
+    def __init__(self, ctx):
+        self.ctx, self.rows = ctx, []
+
+    def before(self, row):
+        """Call before changing an existing row."""
+        if not any(r is row for r, _ in self.rows):
+            self.rows.append((row, snapshot(row)))
+
+    def created(self, row):
+        row.ai_session_id = self.ctx.session.id
+        db.session.add(row)
+        self.rows.append((row, None))
+
+    def commit(self):
+        db.session.flush()
+        for row, before in self.rows:
+            db.session.add(AiChange(
+                session_id=self.ctx.session.id, table=row.__tablename__, row_id=row.id,
+                before=before, after_updated_at=row.updated_at,
+            ))
+        db.session.commit()
+
+
+def undo(session):
+    """Put back everything the session changed and hasn't undone yet. A row
+    someone changed after the AI did is left as it is. Returns
+    (restored, kept) counts."""
+    changes = db.session.scalars(
+        select(AiChange).where(AiChange.session_id == session.id, AiChange.undone.is_(False)).order_by(AiChange.id)
+    ).all()
+    rows = {}  # (table, row_id) -> [first change id, state before the first change, updated_at after the last]
+    for c in changes:
+        key = (c.table, c.row_id)
+        if key not in rows:
+            rows[key] = [c.id, c.before, c.after_updated_at]
+        rows[key][2] = c.after_updated_at
+    restored = kept = 0
+    for (table, row_id), (_, before, after) in sorted(rows.items(), key=lambda kv: -kv[1][0]):
+        row = db.session.get(TABLES[table], row_id)
+        if row is None:
+            continue
+        if not same_time(row.updated_at, after):
+            kept += 1
+            continue
+        if before is None:
+            row.deleted_at = utcnow()
+        else:
+            restore(row, before)
+        restored += 1
+    for c in changes:
+        c.undone = True
+    db.session.commit()
+    return restored, kept
+
+
+# --- Reading the trip ------------------------------------------------------------------
+
+def ref(row):
+    return str(row.id)[:8]
+
+
+def live(rows):
+    return [r for r in rows if r.deleted_at is None]
+
+
+def live_days(trip):
+    return live(sorted(trip.days, key=lambda d: d.position))
+
+
+def live_stops(day):
+    return live(sorted(day.stops, key=lambda s: s.position))
+
+
+def find_ref(ctx, value, kinds):
+    """The row of this trip whose id starts with `value`, among `kinds`
+    ("stop", "day", "idea", "checklist", "lodging")."""
+    trip = ctx.require()
+    value = str(value or "").strip().lower()
+    if len(value) < 4:
+        raise ToolError("Give the item's ref, the 8 characters shown in [brackets] by get_trip.")
+    pools = {
+        "day": lambda: live_days(trip),
+        "stop": lambda: [s for d in live_days(trip) for s in live_stops(d)],
+        "idea": lambda: live(trip.ideas),
+        "checklist": lambda: live(trip.checklist),
+        "lodging": lambda: live(trip.lodgings),
+    }
+    matches = [(kind, row) for kind in kinds for row in pools[kind]() if str(row.id).startswith(value)]
+    if not matches:
+        raise ToolError(f"Nothing in this trip has the ref {value!r}. Call get_trip to see the current refs.")
+    if len(matches) > 1:
+        raise ToolError(f"The ref {value!r} matches several items; use all 8 characters.")
+    return matches[0]
+
+
+def day_by_number(ctx, number):
+    trip = ctx.require()
+    days = live_days(trip)
+    if not isinstance(number, int) or isinstance(number, bool) or not 1 <= number <= len(days):
+        if not days:
+            raise ToolError("The trip has no days yet. Add one with add_day.")
+        raise ToolError(f"day must be a day number from 1 to {len(days)}.")
+    return days[number - 1]
+
+
+def coords(row):
+    return f" @{row.lat:.4f},{row.lng:.4f}" if row.lat is not None and row.lng is not None else ""
+
+
+def overview(trip):
+    """The trip as compact text: what the model sees with every user message
+    and from get_trip. Compact on purpose: local models have little context."""
+    if trip is None:
+        return "There is no trip yet. Ask what the user has in mind, then create one with create_trip."
+    dates = f" {trip.start_date or '?'} to {trip.end_date or '?'}" if (trip.start_date or trip.end_date) else ""
+    dest = f", destination {trip.destination}{coords_of(trip.dest_lat, trip.dest_lng)}" if trip.destination else ""
+    lines = [f'Trip "{trip.name}"{dates}{dest}']
+    if trip.notes:
+        lines.append(f"Notes: {short(trip.notes)}")
+    days = live_days(trip)
+    if not days:
+        lines.append("No days yet.")
+    for n, day in enumerate(days, 1):
+        bits = [f"Day {n} [{ref(day)}]", str(day.date or "")]
+        if day.title:
+            bits.append(f'"{day.title}"')
+        if day.travel_mode:
+            bits.append(f"({day.travel_mode})")
+        lines.append(" ".join(b for b in bits if b))
+        if day.notes:
+            lines.append(f"  notes: {short(day.notes)}")
+        for i, s in enumerate(live_stops(day), 1):
+            time = f" {s.time.strftime('%H:%M')}" if s.time else ""
+            cat = f" ({s.category})" if s.category else ""
+            note = f" - {short(s.notes, 80)}" if s.notes else ""
+            lines.append(f"  {i}. [{ref(s)}]{time} {s.name}{cat}{coords(s)}{note}")
+    for label, rows, fmt in (
+        ("Ideas (not on a day)", live(trip.ideas), lambda r: f"{r.name}{coords(r)}"),
+        ("Checklist", live(trip.checklist), lambda r: f"{'[x]' if r.done else '[ ]'} {r.text}"),
+        ("Lodgings", live(trip.lodgings), lambda r: f"{r.name} {r.check_in or '?'} to {r.check_out or '?'}"),
+    ):
+        if rows:
+            lines.append(f"{label}:")
+            lines += [f"  [{ref(r)}] {fmt(r)}" for r in rows]
+    return "\n".join(lines)
+
+
+def coords_of(lat, lng):
+    return f" @{lat:.4f},{lng:.4f}" if lat is not None and lng is not None else ""
+
+
+def short(text, limit=200):
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def pick(args, keys):
+    return {k: args[k] for k in keys if k in args}
+
+
+# --- The tools -------------------------------------------------------------------------
+
+def get_trip(ctx, args):
+    return overview(ctx.require(need=VIEWER)), None, False
+
+
+def search_places(ctx, args):
+    query = " ".join(str(args.get("query") or "").split())
+    if len(query) < 2 or len(query) > 200:
+        raise ToolError("query must be 2 to 200 characters.")
+    if args.get("near"):
+        query = f"{query} {str(args['near'])[:100]}"
+    lat = lng = None
+    trip = ctx.trip
+    if trip is not None:
+        lat, lng = trip.dest_lat, trip.dest_lng
+        if lat is None:
+            first = next((s for d in live_days(trip) for s in live_stops(d) if s.lat is not None), None)
+            lat, lng = (first.lat, first.lng) if first else (None, None)
+    if lat is not None:
+        lat, lng = round(lat, 2), round(lng, 2)
+    key = (query.lower(), lat, lng, "en")
+    try:
+        results = places.cached(places._search_cache, "search", key, lambda: places.search_photon(query, lat, lng))
+    except places.UpstreamError:
+        raise ToolError("Place search is unavailable right now. Try again later or go on without it.")
+    results = [pick(r, ("name", "category", "address", "lat", "lng", "osm_ref")) for r in results[:5]]
+    return {"results": results} if results else "No places found. Try other words.", None, False
+
+
+WEATHER_CODES = {
+    0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "overcast", 45: "fog", 48: "fog",
+    51: "drizzle", 53: "drizzle", 55: "drizzle", 61: "light rain", 63: "rain", 65: "heavy rain",
+    71: "light snow", 73: "snow", 75: "heavy snow", 80: "showers", 81: "showers", 82: "heavy showers",
+    95: "thunderstorm", 96: "thunderstorm with hail", 99: "thunderstorm with hail",
+}
+
+
+def get_weather(ctx, args):
+    try:
+        lat, lng = round(float(args["lat"]), 1), round(float(args["lng"]), 1)
+    except (KeyError, TypeError, ValueError):
+        raise ToolError("lat and lng are required numbers.")
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        raise ToolError("lat must be -90..90 and lng -180..180.")
+    try:
+        days = places.cached(travelinfo._weather_cache, "weather", (lat, lng),
+                             lambda: travelinfo.load_forecast(lat, lng))
+    except places.UpstreamError:
+        raise ToolError("The weather forecast is unavailable right now.")
+    trip = ctx.trip
+    if trip is not None and trip.start_date:
+        end = trip.end_date or trip.start_date
+        days = [d for d in days if str(trip.start_date) <= d["date"] <= str(end)]
+        if not days:
+            return "No forecast for the trip's dates yet: forecasts reach 16 days ahead.", None, False
+    out = [{
+        "date": d["date"],
+        "weather": WEATHER_CODES.get(d.get("weather_code"), "unknown"),
+        "temp_min_c": d.get("temperature_2m_min"), "temp_max_c": d.get("temperature_2m_max"),
+        "rain_chance_pct": d.get("precipitation_probability_max"), "rain_mm": d.get("precipitation_sum"),
+        "wind_max_kmh": d.get("wind_speed_10m_max"),
+    } for d in days[:16]]
+    return {"days": out}, None, False
+
+
+def create_trip(ctx, args):
+    if ctx.session.trip_id is not None:
+        raise ToolError("This conversation already has its trip; change it with update_trip.")
+    data = load(TRIP_FIELDS, data=pick(args, TRIP_FIELDS))
+    check_dates(data.get("start_date"), data.get("end_date"))
+    changes = Changes(ctx)
+    trip = Trip(user_id=ctx.user_id, **data)
+    changes.created(trip)
+    db.session.flush()
+    ctx.session.trip_id = trip.id
+    changes.commit()
+    return {"ok": True, "trip": overview(trip)}, f"Created the trip “{trip.name}”", True
+
+
+def update_trip(ctx, args):
+    trip = ctx.require()
+    data = load(TRIP_FIELDS, partial=True, data=pick(args, TRIP_FIELDS))
+    if not data:
+        raise ToolError("Give at least one field to change.")
+    if "name" in data and data["name"] != trip.name:
+        ctx.require(OWNER)
+    check_dates(data.get("start_date", trip.start_date), data.get("end_date", trip.end_date))
+    changes = Changes(ctx)
+    changes.before(trip)
+    for key, value in data.items():
+        setattr(trip, key, value)
+    changes.commit()
+    return {"ok": True}, f"Updated the trip ({', '.join(data)})", True
+
+
+DAY_KEYS = ("date", "title", "notes", "travel_mode")
+
+
+def add_day(ctx, args):
+    trip = ctx.require()
+    data = load(DAY_FIELDS, data=pick(args, DAY_KEYS))
+    changes = Changes(ctx)
+    day = Day(trip_id=trip.id, position=next_position(Day.position, Day.trip_id, trip.id), **data)
+    changes.created(day)
+    changes.commit()
+    number = len(live_days(trip))
+    return {"ok": True, "day": number, "ref": ref(day)}, f"Added day {number}", True
+
+
+def update_day(ctx, args):
+    day = day_by_number(ctx, args.get("day"))
+    data = load(DAY_FIELDS, partial=True, data=pick(args, DAY_KEYS))
+    if not data:
+        raise ToolError("Give at least one field to change.")
+    changes = Changes(ctx)
+    changes.before(day)
+    for key, value in data.items():
+        setattr(day, key, value)
+    changes.commit()
+    return {"ok": True}, f"Updated day {args['day']} ({', '.join(data)})", True
+
+
+STOP_KEYS = ("name", "lat", "lng", "address", "time", "notes", "osm_ref", "category")
+DETAIL_KEYS = ("photo_url", "website", "opening_hours", "category", "address")
+
+
+def place_details(osm_ref):
+    """The photo, website, opening hours (and category and address, when the
+    model left them out) that a stop added from search gets in the app too.
+    Best effort: the stop is added without them if this fails."""
+    if not osm_ref or not places.OSM_REF.match(osm_ref):
+        return {}
+    try:
+        found = places.cached(places._details_cache, "details", (osm_ref, "en"),
+                              lambda: places.load_details(osm_ref, "en"))
+    except places.UpstreamError:
+        return {}
+    limits = {"category": 64, "address": 500}  # the columns' sizes
+    return {k: found[k][:limits.get(k, 1000)] for k in DETAIL_KEYS if found and found.get(k)}
+
+
+def place_in_day(changes, stop, day, position):
+    """Put `stop` into `day` at 1-based `position` (None = the end) and
+    renumber the day's stops 0, 1, 2..."""
+    others = [s for s in live_stops(day) if s is not stop]
+    index = len(others) if position is None else max(0, min(int(position) - 1, len(others)))
+    others.insert(index, stop)
+    for i, s in enumerate(others):
+        if s.position != i or s.day_id != day.id:
+            changes.before(s)  # no-op for a row created in this same call
+            s.position, s.day_id = i, day.id
+    return index + 1
+
+
+def check_position(args):
+    position = args.get("position")
+    if position is not None and (not isinstance(position, int) or isinstance(position, bool) or position < 1):
+        raise ToolError("position must be a whole number from 1 (first).")
+    return position
+
+
+def add_stop(ctx, args):
+    day = day_by_number(ctx, args.get("day"))
+    position = check_position(args)
+    data = load(STOP_FIELDS, data=pick(args, STOP_KEYS))
+    data.update({k: v for k, v in place_details(data.get("osm_ref")).items() if not data.get(k)})
+    changes = Changes(ctx)
+    stop = Stop(day_id=day.id, position=0, **data)
+    changes.created(stop)
+    db.session.flush()
+    at = place_in_day(changes, stop, day, position)
+    changes.commit()
+    return {"ok": True, "ref": ref(stop), "day": args["day"], "position": at}, \
+        f"Added {stop.name} to day {args['day']}", True
+
+
+def update_stop(ctx, args):
+    _, stop = find_ref(ctx, args.get("stop"), ["stop"])
+    position = check_position(args)
+    data = load(STOP_FIELDS, partial=True, data=pick(args, STOP_KEYS + ("visited", "rating")))
+    target = day_by_number(ctx, args["day"]) if args.get("day") is not None else None
+    old_day = db.session.get(Day, stop.day_id)
+    if target is old_day:
+        target = None  # the day it's already on: not a move
+    if not data and target is None and position is None:
+        raise ToolError("Give at least one field to change, or a day / position to move it to.")
+    if data.get("osm_ref") and data["osm_ref"] != stop.osm_ref:
+        # Now a different place: its own photo, hours and website, not the old one's.
+        details = place_details(data["osm_ref"])
+        for key in DETAIL_KEYS:
+            if key in data:
+                continue  # the model set it itself
+            if key in details:
+                data[key] = details[key]
+            elif key in ("photo_url", "website", "opening_hours"):
+                data[key] = None  # belonged to the old place
+    changes = Changes(ctx)
+    changes.before(stop)
+    for key, value in data.items():
+        setattr(stop, key, value)
+    what = [k for k in data if k not in DETAIL_KEYS or k in args]
+    if target is not None or position is not None:
+        day = target or old_day
+        place_in_day(changes, stop, day, position)
+        if day is not old_day:
+            # Close the gap the stop left.
+            for i, s in enumerate(s for s in live_stops(old_day) if s is not stop):
+                if s.position != i:
+                    changes.before(s)
+                    s.position = i
+        what.append("moved")
+    changes.commit()
+    return {"ok": True}, f"Updated {stop.name} ({', '.join(what)})", True
+
+
+IDEA_KEYS = ("name", "lat", "lng", "address", "notes", "osm_ref", "category")
+
+
+def add_idea(ctx, args):
+    trip = ctx.require()
+    data = load(KINDS["ideas"][1], data=pick(args, IDEA_KEYS))
+    data.update({k: v for k, v in place_details(data.get("osm_ref")).items() if not data.get(k)})
+    changes = Changes(ctx)
+    idea = SavedPlace(trip_id=trip.id, **data)
+    changes.created(idea)
+    changes.commit()
+    return {"ok": True, "ref": ref(idea)}, f"Saved {idea.name} as an idea", True
+
+
+def add_checklist_item(ctx, args):
+    trip = ctx.require()
+    data = load(KINDS["checklist"][1], data=pick(args, ("text",)))
+    changes = Changes(ctx)
+    item = ChecklistItem(
+        trip_id=trip.id, done=False,
+        position=next_position(ChecklistItem.position, ChecklistItem.trip_id, trip.id), **data,
+    )
+    changes.created(item)
+    changes.commit()
+    return {"ok": True, "ref": ref(item)}, f"Added “{item.text}” to the checklist", True
+
+
+DELETE_KINDS = ["stop", "day", "idea", "checklist", "lodging"]
+KIND_LABEL = {"stop": "the stop", "day": "day", "idea": "the idea", "checklist": "the checklist item",
+              "lodging": "the lodging"}
+
+
+def delete_item(ctx, args):
+    kind, row = find_ref(ctx, args.get("item"), DELETE_KINDS)
+    trip = ctx.require()
+    if kind == "day":
+        number = next(n for n, d in enumerate(live_days(trip), 1) if d is row)
+        stops = len(live_stops(row))
+        name = f"day {number}" + (f" and its {stops} stop{'s' * (stops != 1)}" if stops else "")
+    else:
+        name = f"{KIND_LABEL[kind]} “{getattr(row, 'name', None) or getattr(row, 'text', '')}”"
+    if row.ai_session_id != ctx.session.id and not ctx.confirmed:
+        raise NeedsConfirmation(f"Delete {name}?")
+    changes = Changes(ctx)
+    changes.before(row)
+    row.deleted_at = utcnow()
+    changes.commit()
+    return {"ok": True}, f"Deleted {name}", True
+
+
+# --- Registry ----------------------------------------------------------------------------
+
+def schema(properties, required=()):
+    return {"type": "object", "properties": properties, "required": list(required)}
+
+
+STR = {"type": "string"}
+NUM = {"type": "number"}
+INT = {"type": "integer"}
+DATE = {"type": "string", "description": "YYYY-MM-DD"}
+REF = {"type": "string", "description": "The item's 8-character ref from get_trip"}
+DAY_NO = {"type": "integer", "description": "Day number, 1 = the first day"}
+MODE = {"type": "string", "enum": ["walk", "bike", "drive", "transit"]}
+PLACE = {
+    "name": STR, "lat": NUM, "lng": NUM, "address": STR, "category": STR,
+    "osm_ref": {"type": "string", "description": "From search_places, e.g. W1234; adds the photo and hours"},
+}
+
+# name -> (spec, function, needs a trip: True / False / None = either)
+TOOLS = {}
+
+
+def register(name, description, parameters, func, needs_trip=True):
+    TOOLS[name] = (Tool(name, description, parameters), func, needs_trip)
+
+
+register("get_trip", "The trip as it is now: days, stops with refs, ideas, checklist, lodgings.",
+         schema({}), get_trip)
+register("search_places", "Find real places (sights, restaurants, hotels, cities). Returns coordinates and osm_ref.",
+         schema({"query": STR, "near": {"type": "string", "description": "City or area to search in"}}, ["query"]),
+         search_places, needs_trip=None)
+register("get_weather", "Daily forecast at a spot (for the trip's dates when set; 16 days ahead at most).",
+         schema({"lat": NUM, "lng": NUM}, ["lat", "lng"]), get_weather, needs_trip=None)
+register("create_trip", "Create the trip this conversation plans. Only when there is no trip yet.",
+         schema({"name": STR, "start_date": DATE, "end_date": DATE, "destination": STR,
+                 "dest_lat": NUM, "dest_lng": NUM, "notes": STR}, ["name"]),
+         create_trip, needs_trip=False)
+register("update_trip", "Change the trip's name, dates, destination or notes.",
+         schema({"name": STR, "start_date": DATE, "end_date": DATE, "destination": STR,
+                 "dest_lat": NUM, "dest_lng": NUM, "notes": STR}), update_trip)
+register("add_day", "Add a day at the end of the trip.",
+         schema({"date": DATE, "title": STR, "notes": STR, "travel_mode": MODE}), add_day)
+register("update_day", "Change a day's date, title, notes or travel mode.",
+         schema({"day": DAY_NO, "date": DATE, "title": STR, "notes": STR, "travel_mode": MODE}, ["day"]), update_day)
+register("add_stop", "Add a place to a day. Get lat/lng (and osm_ref) from search_places first.",
+         schema({"day": DAY_NO, **PLACE, "time": {"type": "string", "description": "HH:MM arrival"},
+                 "notes": STR, "position": {"type": "integer", "description": "1 = first; default last"}},
+                ["day", "name"]), add_stop)
+register("update_stop", "Change a stop, or move it to another day or position.",
+         schema({"stop": REF, "name": STR, "time": STR, "notes": STR, "lat": NUM, "lng": NUM, "address": STR,
+                 "day": DAY_NO, "position": INT, "visited": {"type": "boolean"}}, ["stop"]), update_stop)
+register("add_idea", "Save a place as an idea: worth visiting, not on a day yet.",
+         schema({**PLACE, "notes": STR}, ["name"]), add_idea)
+register("add_checklist_item", "Add something to the packing / to-do checklist.",
+         schema({"text": STR}, ["text"]), add_checklist_item)
+register("delete_item", "Delete a stop, day, idea, checklist item or lodging by its ref. "
+         "Deleting what the user made asks them first.",
+         schema({"item": REF}, ["item"]), delete_item)
+
+
+def tools_for(session):
+    has_trip = session.trip_id is not None
+    return [spec for spec, _, needs in TOOLS.values() if needs is None or needs == has_trip]
+
+
+def run_tool(ctx, call):
+    """Run one tool call. Returns (result text, summary for the chat or None,
+    changed the trip, is_error). Raises NeedsConfirmation."""
+    if call.error:
+        return f"Error: {call.error} Send the call again with valid JSON arguments.", None, False, True
+    entry = TOOLS.get(call.name)
+    allowed = {t.name for t in tools_for(ctx.session)}
+    if entry is None or call.name not in allowed:
+        return f"Error: there is no tool {call.name!r} here. Use one of: {', '.join(sorted(allowed))}.", \
+            None, False, True
+    try:
+        result, summary, changed = entry[1](ctx, call.arguments or {})
+    except NeedsConfirmation:
+        db.session.rollback()
+        raise
+    except (ToolError, ValidationError) as e:
+        db.session.rollback()
+        return f"Error: {e}", None, False, True
+    text = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False, default=str)
+    return text, summary, changed, False

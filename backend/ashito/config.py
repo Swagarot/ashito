@@ -74,4 +74,7 @@ class Config:
     AI_EFFORT = os.environ.get("AI_EFFORT", "")
     # Seconds to wait for one model reply (local models on a CPU are slow).
     AI_TIMEOUT = env_int("AI_TIMEOUT", 300)
+    # Chats the server works on at once (each is a background thread waiting
+    # on the model; a local model usually handles one at a time anyway).
+    AI_MAX_JOBS = env_int("AI_MAX_JOBS", 2)
     AI_ANTHROPIC_FALLBACKS = os.environ.get("AI_ANTHROPIC_FALLBACKS", "true").lower() not in ("0", "false", "no")

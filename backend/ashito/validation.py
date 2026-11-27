@@ -144,14 +144,16 @@ def json_body():
     return data
 
 
-def load(fields, partial=False):
-    """Validate the request body against `fields`.
+def load(fields, partial=False, data=None):
+    """Validate the request body (or `data`, e.g. an AI tool call's arguments)
+    against `fields`.
 
     partial=False (create): required fields must be present.
     partial=True (PATCH): only the fields that were sent are checked and returned.
     Unknown keys are ignored.
     """
-    data = json_body()
+    if data is None:
+        data = json_body()
     result = {}
     for key, field in fields.items():
         if key in data:

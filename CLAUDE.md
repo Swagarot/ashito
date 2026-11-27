@@ -88,6 +88,21 @@ frontend 66 + lint. Re-verified the same way after the rename on 2026-11-27
      `python -m ashito.ai.check` (needs no DB or key) tests a real tool
      call. Tested against a fake Ollama through `host.docker.internal`; not
      yet against Roye's real Ollama server.
+   - **Step 2 done (2026-11-27), backend only:** `ai/agent.py` (turn loop,
+     max 15 model calls, retries, cancel, thread pool `AI_MAX_JOBS`,
+     `AI_RUN_INLINE` in tests), `ai/tools.py` (12 tools: get_trip,
+     search_places, get_weather, create_trip, update_trip, add/update_day,
+     add/update_stop, add_idea, add_checklist_item, delete_item), `ai/api.py`
+     (sessions, messages, confirm, cancel, undo; poll with `?after=seq`).
+     Tables `ai_sessions`, `ai_steps`, `ai_changes` (migration b3e8f1a6c2d4)
+     and `ai_session_id` on trips/days/stops/trip children. Decisions: undo
+     uses a per-row change log (before-state) instead of a whole-trip
+     snapshot, so it only reverts the AI's writes and skips rows someone
+     changed afterwards; refs are 8 hex chars of the id, days are numbers;
+     the trip's current state goes in front of each user message (append-
+     only history, good for caching). Tested live with qwen3.5:35b: planned
+     a day (parallel searches, real coords, photos), rewrote a stop,
+     confirmed a delete, undo on Postgres.
    - Order: foundation and adapters → agent loop and tools → chat UI →
      web search (optional SearXNG container, `fetch_page` with SSRF
      protection) → MCP server (per-user API tokens) → later: clickable
