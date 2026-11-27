@@ -65,6 +65,10 @@ def say(client, headers, session_id, text, status=202):
     return client.get(f"/ai/sessions/{session_id}", headers=headers).json
 
 
+def day2_stop_ref(client, headers, kyoto):
+    return trip_of(client, headers, kyoto["trip"])["days"][1]["stops"][0]["id"][:8]
+
+
 def join(client, owner, member, trip_id, role):
     """`member` joins the trip through an invite link with `role`."""
     invite = client.post(f"/trips/{trip_id}/invites", json={"role": role}, headers=owner)
@@ -94,8 +98,13 @@ def test_turn_searches_adds_a_stop_and_answers(client, alice, kyoto, model):
     steps = session["steps"]
     assert [s["role"] for s in steps] == ["user", "assistant", "tool", "assistant", "tool", "assistant"]
     assert steps[0]["text"] == "Put Kinkaku-ji on day 2 in the morning"
-    assert steps[1]["tool_calls"] == [{"name": "search_places", "arguments": {"query": "Kinkaku-ji"}}]
+    assert [(c["name"], c["arguments"]) for c in steps[1]["tool_calls"]] == [("search_places", {"query": "Kinkaku-ji"})]
     assert steps[4] == {**steps[4], "tool": "add_stop", "summary": "Added Kinkaku-ji to day 2", "changed": True}
+    # For the map: the call ids pair calls with results; searches give ghost
+    # pins, writes the ref to make glow.
+    assert steps[1]["tool_calls"][0]["id"] == steps[2]["call_id"]
+    assert steps[2]["data"] == {"places": [{"name": "Kinkaku-ji", "lat": 35.0394, "lng": 135.7292}]}
+    assert steps[4]["data"]["ref"] == day2_stop_ref(client, alice, kyoto)
     assert steps[5]["text"] == "Added Kinkaku-ji to day 2 at 10:00."
 
     day2 = trip_of(client, alice, kyoto["trip"])["days"][1]

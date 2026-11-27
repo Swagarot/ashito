@@ -9,6 +9,8 @@ else (not even other people on the trip) can read or drive it.
   POST /ai/sessions/<id>/cancel                  stop after the current step
   POST /ai/sessions/<id>/undo                    put back everything it changed
 """
+import json
+
 from flask import abort, jsonify, request
 from flask_jwt_extended import jwt_required
 from sqlalchemy import func, select
@@ -84,11 +86,32 @@ def step_dict(step):
         out["text"] = step.summary  # the user's own words, without the trip state
     elif step.role == "assistant":
         out["text"] = m.get("content", "")
-        out["tool_calls"] = [{"name": c["name"], "arguments": c["arguments"]} for c in m.get("tool_calls", [])]
+        out["tool_calls"] = [{"id": c["id"], "name": c["name"], "arguments": c["arguments"]}
+                             for c in m.get("tool_calls", [])]
     elif step.role == "tool":
         out["tool"] = m.get("name")
+        out["call_id"] = m.get("tool_call_id")
         out["is_error"] = m.get("is_error", False)
+        out["data"] = None if out["is_error"] else map_data(m.get("content", ""))
     return out
+
+
+def map_data(content):
+    """What the map shows of a tool's result while the AI works: the places a
+    search found (ghost pins) and the ref of a row it wrote (a glow)."""
+    if not content.startswith("{"):
+        return None
+    try:
+        result = json.loads(content)
+    except ValueError:
+        return None
+    data = {}
+    if isinstance(result.get("results"), list):
+        data["places"] = [{k: r.get(k) for k in ("name", "lat", "lng")} for r in result["results"]
+                          if isinstance(r, dict) and r.get("lat") is not None]
+    if isinstance(result.get("ref"), str):
+        data["ref"] = result["ref"]
+    return data or None
 
 
 def provider_or_503():

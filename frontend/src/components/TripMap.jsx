@@ -6,14 +6,14 @@ import { effectiveTheme, useTheme } from "../settings.js";
 import { dayPoints } from "../trip/stays.js";
 import { useTripView } from "../trip/context.js";
 import BaseMap from "./BaseMap.jsx";
-import { pin } from "./map.js";
+import { aiCursor, ghostPin, pin } from "./map.js";
 
 // Zooms the map to fit `points` whenever the set of points changes (not on
 // every render, so it doesn't fight the user's own panning). With no points,
 // shows the trip's destination ("Where to?"), else the whole world.
 function FitTo({ points, fallback }) {
   const map = useMap();
-  const { drawerOpen, side } = useTripView();
+  const { drawerOpen, side, aiPanel } = useTripView();
   // Refit only when the pins change, not when the drawer opens or closes (the
   // map jumping around then would be annoying); the padding just uses the
   // drawer's state at that moment.
@@ -24,10 +24,11 @@ function FitTo({ points, fallback }) {
     // bottom sheet covers the lower part (phone).
     const desktop = window.matchMedia("(min-width: 900px)").matches;
     const drawer = desktop && drawerOpen ? 440 : 0;
+    const chat = desktop && aiPanel ? 380 : 0; // the AI panel, on the other side
     const padding = desktop
       ? {
-          paddingTopLeft: [(side === "left" ? drawer : 0) + 40, 90],
-          paddingBottomRight: [(side === "right" ? drawer : 0) + 40, 40],
+          paddingTopLeft: [(side === "left" ? drawer : chat) + 40, 90],
+          paddingBottomRight: [(side === "right" ? drawer : chat) + 40, 40],
         }
       : { paddingTopLeft: [30, 90], paddingBottomRight: [30, window.innerHeight * (drawerOpen ? 0.5 : 0.18)] };
     // One point (or a destination) becomes a small box around it, so the
@@ -44,6 +45,22 @@ function FitTo({ points, fallback }) {
   return null;
 }
 
+// While the AI works, keep the place it's working on in view: glide there
+// when it's off screen (not on every step, or the map would never sit still).
+function FollowAi({ cursor }) {
+  const map = useMap();
+  const key = cursor ? `${cursor.lat.toFixed(4)},${cursor.lng.toFixed(4)}` : null;
+  useEffect(() => {
+    if (!cursor) return;
+    const here = [cursor.lat, cursor.lng];
+    if (!map.getBounds().pad(-0.2).contains(here)) {
+      map.flyTo(here, Math.max(map.getZoom(), 13), { duration: 0.8 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is the cursor's position
+  }, [key, map]);
+  return null;
+}
+
 // Inhabited latitudes; the map can't be dragged past the poles (the grey
 // "nothing" above and below the world).
 const WORLD_VIEW = [[-50, -170], [72, 170]];
@@ -52,7 +69,9 @@ const WORLD_EDGES = [[-85, -200], [85, 200]];
 // All stops with coordinates: one colour per day, numbered in visiting order,
 // lines between them. Plus, while searching, the results as small grey pins.
 export default function TripMap({ days, trip }) {
-  const { highlight, focus, preview, routeFor, side } = useTripView();
+  const { highlight, focus, preview, routeFor, side, ai } = useTripView();
+  // Rows the AI just wrote glow (refs are id prefixes, see ai/chat.js).
+  const glowing = (id) => Boolean(ai?.touched.some((ref) => id.startsWith(ref)));
   useTheme(); // redraw lines when the theme changes
   const dark = effectiveTheme() !== "light";
   // Route lines get a light outline ("casing") underneath, like Google Maps:
@@ -162,7 +181,10 @@ export default function TripMap({ days, trip }) {
             <Marker
               key={stop.id}
               position={[stop.lat, stop.lng]}
-              icon={pin(day.stops.indexOf(stop) + 1, color, { highlighted: highlight === stop.id })}
+              icon={pin(day.stops.indexOf(stop) + 1, color, {
+                highlighted: highlight === stop.id,
+                glow: glowing(stop.id),
+              })}
               zIndexOffset={highlight === stop.id ? 1000 : 0}
               eventHandlers={{ click: () => focus(stop.id) }}
             >
@@ -193,7 +215,7 @@ export default function TripMap({ days, trip }) {
           <Marker
             key={idea.id}
             position={[idea.lat, idea.lng]}
-            icon={pin("★", "#8a8577", { highlighted: highlight === idea.id, hollow: true })}
+            icon={pin("★", "#8a8577", { highlighted: highlight === idea.id, hollow: true, glow: glowing(idea.id) })}
             eventHandlers={{ click: () => focus(idea.id) }}
           >
             <Tooltip direction="top" offset={[0, -14]}>
@@ -201,6 +223,25 @@ export default function TripMap({ days, trip }) {
             </Tooltip>
           </Marker>
         ))}
+
+      {/* What the AI is doing: the places its last search found, and where
+          it's working now. */}
+      {ai?.ghosts.map((g, i) => (
+        <Marker key={`ghost-${i}-${g.lat}-${g.lng}`} position={[g.lat, g.lng]} icon={ghostPin()} zIndexOffset={400}>
+          <Tooltip direction="top" offset={[0, -8]}>
+            {g.name}
+          </Tooltip>
+        </Marker>
+      ))}
+      {ai?.cursor && (
+        <Marker
+          position={[ai.cursor.lat, ai.cursor.lng]}
+          icon={aiCursor(ai.cursor.label)}
+          interactive={false}
+          zIndexOffset={3000}
+        />
+      )}
+      <FollowAi cursor={ai?.cursor} />
 
       {preview?.results.map((r) => {
         const selected = preview.selectedRef === r.osm_ref;

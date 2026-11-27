@@ -32,18 +32,46 @@ export const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyri
 // redraw every pin each time you hovered a stop. Same look = same object.
 const icons = new Map();
 
-export function pin(label, color, { highlighted = false, small = false, hollow = false } = {}) {
-  const key = `${label}|${color}|${highlighted}|${small}|${hollow}`;
-  if (!icons.has(key)) icons.set(key, makePin(label, color, { highlighted, small, hollow }));
+export function pin(label, color, { highlighted = false, small = false, hollow = false, glow = false } = {}) {
+  const key = `${label}|${color}|${highlighted}|${small}|${hollow}|${glow}`;
+  if (!icons.has(key)) icons.set(key, makePin(label, color, { highlighted, small, hollow, glow }));
   return icons.get(key);
 }
 
-function makePin(label, color, { highlighted, small, hollow }) {
+function makePin(label, color, { highlighted, small, hollow, glow }) {
   const size = small ? 14 : highlighted ? 36 : 28;
   return L.divIcon({
-    className: `pin${highlighted ? " pin-highlighted" : ""}${small ? " pin-small" : ""}${hollow ? " pin-hollow" : ""}`,
+    className: `pin${highlighted ? " pin-highlighted" : ""}${small ? " pin-small" : ""}${hollow ? " pin-hollow" : ""}${
+      glow ? " pin-glow" : ""
+    }`,
     html: `<span style="--pin-color:${color}">${small ? "" : label}</span>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
   });
+}
+
+// --- What the AI is doing (TripMap, while it works) -------------------------------
+
+// A place the AI's search found: a faint dashed dot.
+const ghost = L.divIcon({ className: "pin pin-ghost", html: "<span></span>", iconSize: [16, 16], iconAnchor: [8, 8] });
+export const ghostPin = () => ghost;
+
+// Where the AI is working: a pulsing ring with what it's doing. The label
+// comes from the model (a search query, a place name), so it's escaped:
+// divIcon takes raw HTML.
+const escapeHtml = (text) =>
+  String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const cursors = new Map();
+
+export function aiCursor(label) {
+  if (!cursors.has(label)) {
+    if (cursors.size > 50) cursors.clear();
+    cursors.set(label, L.divIcon({
+      className: "ai-cursor",
+      html: `<span class="ai-cursor-ring"></span><span class="ai-cursor-dot"></span><span class="ai-cursor-label">${escapeHtml(label)}</span>`,
+      iconSize: [20, 20],
+      iconAnchor: [10, 10],
+    }));
+  }
+  return cursors.get(label);
 }

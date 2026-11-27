@@ -42,3 +42,24 @@ export function useAiStatus() {
   }, []);
   return status;
 }
+
+// Whether the trip page's AI panel was hidden on purpose (it's open by
+// default on wide screens).
+const PANEL_KEY = "ashito.ai.panel";
+
+export function aiPanelHidden() {
+  try {
+    return localStorage.getItem(PANEL_KEY) === "hidden";
+  } catch {
+    return false;
+  }
+}
+
+export function setAiPanelHidden(hidden) {
+  try {
+    if (hidden) localStorage.setItem(PANEL_KEY, "hidden");
+    else localStorage.removeItem(PANEL_KEY);
+  } catch {
+    // Not remembered; fine.
+  }
+}

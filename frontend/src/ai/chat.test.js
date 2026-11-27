@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedTrip, chatItems, parseAnswer } from "./chat.js";
+import { aiActivity, changedTrip, chatItems, parseAnswer } from "./chat.js";
 
 describe("chatItems", () => {
   const steps = [
@@ -64,5 +64,44 @@ describe("parseAnswer", () => {
 
   it("leaves lone asterisks alone", () => {
     expect(parseAnswer("2 * 3 = 6 and ****")[0].spans.map((s) => s.text).join("")).toBe("2 * 3 = 6 and ****");
+  });
+});
+
+describe("aiActivity", () => {
+  const kinkaku = { name: "Kinkaku-ji", lat: 35.0394, lng: 135.7292 };
+  const steps = [
+    { seq: 1, role: "user", text: "old turn" },
+    { seq: 2, role: "assistant", tool_calls: [{ id: "a", name: "add_stop", arguments: { stop: "x" } }] },
+    { seq: 3, role: "tool", call_id: "a", data: { ref: "oldref00" } },
+    { seq: 4, role: "user", text: "lunch near Kinkaku-ji" },
+    { seq: 5, role: "assistant", tool_calls: [{ id: "s", name: "search_places", arguments: { query: "ramen", lat: 35.04, lng: 135.73 } }] },
+    { seq: 6, role: "tool", call_id: "s", data: { places: [kinkaku] } },
+    { seq: 7, role: "assistant", tool_calls: [
+      { id: "w", name: "add_stop", arguments: { day: 1, name: "Ramen Ya", lat: 35.041, lng: 135.731 } },
+      { id: "d", name: "delete_item", arguments: { item: "abcd1234" } },
+    ] },
+    { seq: 8, role: "tool", call_id: "w", data: { ref: "1234abcd" } },
+  ];
+
+  it("shows nothing when the AI isn't working", () => {
+    expect(aiActivity(steps, false)).toEqual({ cursor: null, ghosts: [], touched: [] });
+  });
+
+  it("follows the current turn: ghosts, glow, and a cursor on what's pending", () => {
+    expect(aiActivity(steps, true)).toEqual({
+      cursor: { lat: 35.041, lng: 135.731, label: "Removing something" },
+      ghosts: [kinkaku],
+      touched: ["1234abcd"], // not the old turn's
+    });
+  });
+
+  it("says what it's about to do before the result arrives", () => {
+    const act = aiActivity(steps.slice(0, 5), true);
+    expect(act.cursor).toEqual({ lat: 35.04, lng: 135.73, label: "Searching “ramen”" });
+    expect(act.ghosts).toEqual([]);
+  });
+
+  it("has no cursor before it has looked anywhere", () => {
+    expect(aiActivity(steps.slice(0, 4), true).cursor).toBe(null);
   });
 });

@@ -93,3 +93,81 @@ function spans(line) {
       ? { text: part.slice(2, -2), bold: true }
       : { text: part }));
 }
+
+// --- What the map shows while the AI works ------------------------------------------
+
+const WRITES = new Set(["add_stop", "update_stop", "add_idea", "add_day", "update_day", "delete_item"]);
+
+function cursorLabel(call) {
+  const a = call.arguments ?? {};
+  switch (call.name) {
+    case "search_places":
+      return `Searching “${a.query ?? "places"}”`;
+    case "get_weather":
+      return "Checking the weather";
+    case "get_trip":
+      return "Looking at the trip";
+    case "add_stop":
+      return a.name ? `Adding ${a.name}` : "Adding a stop";
+    case "add_idea":
+      return a.name ? `Saving ${a.name}` : "Saving an idea";
+    case "update_stop":
+      return a.name ? `Updating ${a.name}` : "Updating a stop";
+    case "create_trip":
+      return "Creating the trip";
+    case "delete_item":
+      return "Removing something";
+    default:
+      return "Working";
+  }
+}
+
+const coordsOf = (a) =>
+  a && typeof a.lat === "number" && typeof a.lng === "number" ? { lat: a.lat, lng: a.lng } : null;
+
+// Steps -> {cursor, ghosts, touched} for the map, only while the AI works:
+//   cursor:  {lat, lng, label} where it's working now (the last place it
+//            looked at or touched), with what it's doing;
+//   ghosts:  the places its latest search found, as faint pins;
+//   touched: refs (id prefixes) of rows it just wrote, to make them glow.
+export function aiActivity(steps, running) {
+  const none = { cursor: null, ghosts: [], touched: [] };
+  if (!running) return none;
+  let start = 0;
+  steps.forEach((s, i) => {
+    if (s.role === "user") start = i + 1;
+  });
+  const turn = steps.slice(start);
+  const results = new Map(turn.filter((s) => s.role === "tool").map((s) => [s.call_id, s]));
+
+  let where = null; // the last place it looked at or touched
+  let ghosts = [];
+  const touched = [];
+  let pending = null; // the first call still waiting for its result
+  for (const s of turn) {
+    if (s.role !== "assistant") continue;
+    for (const call of s.tool_calls ?? []) {
+      where = coordsOf(call.arguments) ?? where;
+      const result = results.get(call.id);
+      if (!result) {
+        pending ??= call;
+        continue;
+      }
+      const places = result.data?.places;
+      if (call.name === "search_places" && places?.length) {
+        ghosts = places;
+        where = coordsOf(call.arguments) ?? places[0];
+      }
+      if (WRITES.has(call.name) && !result.is_error) {
+        const ref = result.data?.ref ?? call.arguments?.stop;
+        if (typeof ref === "string") touched.push(ref);
+      }
+    }
+  }
+  const label = pending ? cursorLabel(pending) : "Thinking";
+  return {
+    cursor: where ? { ...where, label } : null,
+    ghosts,
+    touched: touched.slice(-3),
+  };
+}

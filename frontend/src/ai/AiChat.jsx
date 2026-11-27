@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { useNavigate } from "react-router";
 import { api } from "../api.js";
 import { ErrorMessage } from "../components/common.jsx";
-import { useTripList } from "../store/hooks.js";
 import { refreshList, refreshTrip } from "../store/store.js";
-import { changedTrip, chatItems, parseAnswer } from "./chat.js";
+import { aiActivity, changedTrip, chatItems, parseAnswer } from "./chat.js";
 import { storedSession, storeSession } from "./session.js";
 
 // The AI chat. Two places use it:
-// - the trips page (no tripId): plan a new trip from scratch; the AI creates it;
-// - a trip's "Ask AI" tab (tripId): change that trip.
+// - the trips page (no tripId): plan a new trip from scratch. As soon as the
+//   AI has created the trip, the conversation moves to that trip's page (same
+//   session) so you watch it being filled in on the map;
+// - the side panel of a trip's page (tripId): change that trip. It reports
+//   what the AI is doing (onActivity) for the map's ghost indicators.
 // The AI works on the server in the background (backend ai/agent.py); this
 // polls the session for new steps while it's running, and reloads the trip
 // (or the trip list) whenever a step changed something, so you watch it happen.
@@ -26,7 +28,7 @@ const TRIP_EXAMPLES = [
   "Check the weather and move outdoor stops off rainy days",
 ];
 
-export default function AiChat({ tripId = null, onClose = null }) {
+export default function AiChat({ tripId = null, onClose = null, onActivity = null }) {
   const [session, setSession] = useState(null); // the session, without its steps
   const [steps, setSteps] = useState([]);
   const [text, setText] = useState("");
@@ -35,8 +37,7 @@ export default function AiChat({ tripId = null, onClose = null }) {
   const lastSeq = useRef(0);
   const loading = useRef(false);
   const logRef = useRef(null);
-  const endRef = useRef(null);
-  const trips = useTripList();
+  const navigate = useNavigate();
   const refresh = useCallback(() => (tripId ? refreshTrip(tripId) : refreshList()), [tripId]);
 
   // Fetch the session's new steps (all of them when `reset`).
@@ -74,12 +75,25 @@ export default function AiChat({ tripId = null, onClose = null }) {
     return () => clearInterval(timer);
   }, [running, session?.id, load]);
 
-  // Keep the newest message in view: the log scrolls itself on the trips
-  // page; in a trip's drawer the whole drawer scrolls.
+  // Keep the newest message in view.
   useEffect(() => {
-    if (tripId) endRef.current?.scrollIntoView({ block: "nearest" });
-    else if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [steps, session?.status, tripId]);
+    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+  }, [steps, session?.status]);
+
+  // The AI created the trip: carry on on its page, in the same conversation.
+  const createdTrip = !tripId ? session?.trip_id : null;
+  useEffect(() => {
+    if (!createdTrip) return;
+    storeSession(createdTrip, session.id);
+    storeSession(null, null);
+    navigate(`/trips/${createdTrip}`, { state: { aiChat: true } });
+  }, [createdTrip, session?.id, navigate]);
+
+  // Tell the map what the AI is doing (nothing once it's done).
+  useEffect(() => {
+    onActivity?.(aiActivity(steps, running));
+  }, [steps, running, onActivity]);
+  useEffect(() => () => onActivity?.(aiActivity([], false)), [onActivity]);
 
   async function act(fn) {
     setError(null);
@@ -141,7 +155,6 @@ export default function AiChat({ tripId = null, onClose = null }) {
   }
 
   const items = chatItems(steps);
-  const tripExists = !tripId && session?.trip_id && trips?.some((t) => t.id === session.trip_id);
   const examples = tripId ? TRIP_EXAMPLES : NEW_TRIP_EXAMPLES;
   const title = tripId ? "Ask AI" : "Plan a trip with AI";
   const busy = running || sending;
@@ -202,14 +215,7 @@ export default function AiChat({ tripId = null, onClose = null }) {
           </div>
         )}
         {session?.status === "failed" && session.error && <p className="error">{session.error}</p>}
-        <span ref={endRef} />
       </div>
-
-      {tripExists && (
-        <Link className="ai-open" to={`/trips/${session.trip_id}`}>
-          Open the trip →
-        </Link>
-      )}
 
       <form className="ai-compose" onSubmit={submit}>
         <textarea

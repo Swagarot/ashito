@@ -2201,3 +2201,192 @@ button.ai-example {
   color: var(--accent);
   background: var(--accent-soft);
 }
+
+/* ---- The trip page's AI panel and what the AI is doing on the map ---- */
+
+.trip-screen {
+  --ai-width: 380px;
+}
+/* Desktop: a full-height panel on the side away from the drawer. */
+.ai-side {
+  position: absolute;
+  z-index: 1015;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: min(var(--ai-width), 100vw);
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  box-shadow: -4px 0 24px rgb(0 0 0 / 14%);
+}
+.side-right .ai-side {
+  right: auto;
+  left: 0;
+  border-left: none;
+  border-right: 1px solid var(--border);
+  box-shadow: 4px 0 24px rgb(0 0 0 / 14%);
+}
+.ai-side.hidden {
+  display: none;
+}
+.ai-side .ai-chat {
+  flex: 1;
+  min-height: 0;
+}
+.ai-side .ai-log {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+@media (min-width: 900px) {
+  /* The map's +/- buttons move out from under the panel. */
+  .ai-side-open.side-left .leaflet-right {
+    right: var(--ai-width);
+  }
+  .ai-side-open.side-right .leaflet-left {
+    left: var(--ai-width);
+  }
+}
+
+button.ai-fab {
+  position: absolute;
+  z-index: 1012;
+  right: 16px;
+  bottom: 28px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+}
+button.ai-fab:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+:root[data-theme="dark"] button.ai-fab,
+:root[data-theme="dim"] button.ai-fab {
+  color: #0d1413;
+}
+.side-right button.ai-fab {
+  right: auto;
+  left: 16px;
+}
+.ai-fab-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+  animation: ai-blink 1.2s ease-in-out infinite;
+}
+
+/* Phone: the panel is a sheet over the lower part of the map, above the
+   trip's own bottom sheet; the button sits above that sheet's peek. */
+@media (max-width: 899px) {
+  .ai-side,
+  .side-right .ai-side {
+    top: auto;
+    left: 0;
+    right: 0;
+    width: auto;
+    height: 62svh;
+    z-index: 1030;
+    border: none;
+    border-top: 1px solid var(--border);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -6px 24px rgb(0 0 0 / 18%);
+  }
+  button.ai-fab,
+  .side-right button.ai-fab {
+    left: auto;
+    right: 12px;
+    bottom: 166px;
+  }
+}
+
+/* Places the AI's search found: faint, dashed, not yet part of the trip. */
+.pin-ghost span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 2px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  animation: ai-fade-in 0.4s ease-out;
+}
+/* A row the AI just added or changed. */
+.pin-glow span {
+  animation: ai-glow 1.4s ease-in-out infinite;
+}
+/* Where the AI is working, and what it's doing. */
+.ai-cursor {
+  position: relative;
+}
+.ai-cursor-dot,
+.ai-cursor-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+.ai-cursor-dot {
+  inset: 5px;
+  background: var(--accent);
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 35%);
+}
+.ai-cursor-ring {
+  border: 2px solid var(--accent);
+  animation: ai-ripple 1.6s ease-out infinite;
+}
+.ai-cursor-label {
+  position: absolute;
+  left: 24px;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  box-shadow: var(--shadow);
+}
+
+@keyframes ai-ripple {
+  from { transform: scale(0.6); opacity: 0.9; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+@keyframes ai-glow {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent), 0 1px 4px rgb(0 0 0 / 35%); }
+  50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 0%, transparent), 0 1px 4px rgb(0 0 0 / 35%); }
+}
+@keyframes ai-fade-in {
+  from { opacity: 0; transform: scale(0.4); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ai-blink {
+  50% { opacity: 0.25; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-cursor-ring,
+  .pin-glow span,
+  .pin-ghost span,
+  .ai-fab-dot {
+    animation: none;
+  }
+  .pin-glow span {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+}

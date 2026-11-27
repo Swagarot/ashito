@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import { useAiStatus } from "../ai/session.js";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { aiPanelHidden, setAiPanelHidden, useAiStatus } from "../ai/session.js";
 import AppMenu from "../components/AppMenu.jsx";
 import { TripForm } from "../components/forms.jsx";
 import { HomeIcon } from "../components/icons.jsx";
@@ -35,7 +35,8 @@ const TABS = [
   ["notes", "Notes"],
   ["weather", "Weather"],
 ];
-const AI_TAB = ["ai", "AI"];
+// What the AI is doing, for the map (ai/chat.js aiActivity): nothing yet.
+const NO_AI = { cursor: null, ghosts: [], touched: [] };
 
 const NO_STAYS = []; // a stable empty list (a new [] each render would re-run effects)
 
@@ -121,6 +122,15 @@ export default function TripPage() {
   const trip = useTrip(tripId);
   const { online } = useStore();
   const ai = useAiStatus();
+  // The AI panel beside the map: open on wide screens unless hidden on
+  // purpose, and always right after the trips page handed a new trip over.
+  const location = useLocation();
+  const [aiOpen, setAiOpenState] = useState(() => Boolean(location.state?.aiChat) || (isDesktop() && !aiPanelHidden()));
+  const setAiOpen = useCallback((v) => {
+    setAiOpenState(v);
+    if (isDesktop()) setAiPanelHidden(!v);
+  }, []);
+  const [aiNow, setAiNow] = useState(NO_AI);
   const [highlight, setHighlight] = useState(null);
   const [preview, setPreview] = useState(null);
   const [tab, setTab] = useState("itinerary");
@@ -163,9 +173,15 @@ export default function TripPage() {
     },
     [trip],
   );
+  // Changing the trip through the AI needs the same rights as by hand.
+  const canAsk = Boolean(ai?.enabled && online && trip && trip.role !== "viewer");
+  const aiPanel = canAsk && aiOpen;
   const view = useMemo(
-    () => ({ highlight, setHighlight, preview, setPreview, focus, routeFor, weatherFor, drawerOpen: open, side }),
-    [highlight, preview, focus, routeFor, weatherFor, open, side],
+    () => ({
+      highlight, setHighlight, preview, setPreview, focus, routeFor, weatherFor, drawerOpen: open, side,
+      ai: aiNow, aiPanel,
+    }),
+    [highlight, preview, focus, routeFor, weatherFor, open, side, aiNow, aiPanel],
   );
 
   if (!trip) {
@@ -186,10 +202,7 @@ export default function TripPage() {
   }
 
   const readOnly = trip.role === "viewer";
-  // Changing the trip through the AI needs the same rights as by hand.
-  const canAsk = ai?.enabled && online && !readOnly;
-  const tabs = canAsk ? [...TABS, AI_TAB] : TABS;
-  const shownTab = tab === "ai" && !canAsk ? "itinerary" : tab;
+
   const pinned = trip.days.flatMap((d) => d.stops).filter((s) => s.lat != null);
   const near = centerOf(pinned) ?? (trip.dest_lat != null ? { lat: trip.dest_lat, lng: trip.dest_lng } : null);
   const badDays = trip.days.filter((d) => weatherFor(d)?.warnings.some((w) => w.level === "warn")).length;
@@ -222,7 +235,7 @@ export default function TripPage() {
 
   return (
     <TripViewContext.Provider value={view}>
-      <main className={`trip-screen side-${side}${open ? " drawer-open" : ""}`}>
+      <main className={`trip-screen side-${side}${open ? " drawer-open" : ""}${aiPanel ? " ai-side-open" : ""}`}>
         <div className="map-layer">
           <Suspense fallback={<div className="map map-placeholder">Loading map…</div>}>
             <TripMap days={trip.days} trip={trip} />
@@ -252,27 +265,36 @@ export default function TripPage() {
         />
         <Drawer
           trip={trip}
-          tabs={tabs}
-          tab={shownTab}
+          tab={tab}
           setTab={setTab}
           badDays={badDays}
           open={open}
           setOpen={setOpen}
           readOnly={readOnly}
         >
-          {shownTab === "itinerary" && <ItineraryTab trip={trip} near={near} />}
-          {shownTab === "ideas" && <IdeasTab trip={trip} near={near} />}
-          {shownTab === "expenses" && <ExpensesTab trip={trip} />}
-          {shownTab === "notes" && <NotesTab key={trip.id} trip={trip} />}
-          {shownTab === "weather" && <WeatherTab trip={trip} />}
-          {shownTab === "ai" && (
-            <div className="tab-body">
-              <Suspense fallback={<p className="muted">Loading…</p>}>
-                <AiChat key={trip.id} tripId={trip.id} />
-              </Suspense>
-            </div>
-          )}
+          {tab === "itinerary" && <ItineraryTab trip={trip} near={near} />}
+          {tab === "ideas" && <IdeasTab trip={trip} near={near} />}
+          {tab === "expenses" && <ExpensesTab trip={trip} />}
+          {tab === "notes" && <NotesTab key={trip.id} trip={trip} />}
+          {tab === "weather" && <WeatherTab trip={trip} />}
         </Drawer>
+        {canAsk && (
+          <>
+            {/* Kept mounted while hidden: the AI keeps working and the map
+                keeps showing what it does. */}
+            <aside className={`ai-side${aiOpen ? "" : " hidden"}`} aria-label="AI assistant" aria-hidden={!aiOpen}>
+              <Suspense fallback={<p className="muted">Loading…</p>}>
+                <AiChat key={trip.id} tripId={trip.id} onClose={() => setAiOpen(false)} onActivity={setAiNow} />
+              </Suspense>
+            </aside>
+            {!aiOpen && (
+              <button className="ai-fab" onClick={() => setAiOpen(true)} aria-label="Open the AI assistant">
+                AI
+                {aiNow.cursor && <span className="ai-fab-dot" aria-hidden="true" />}
+              </button>
+            )}
+          </>
+        )}
       </main>
     </TripViewContext.Provider>
   );
@@ -283,7 +305,7 @@ export default function TripPage() {
 const SHEET_SNAPS = { half: 0.5, full: 0.92 }; // share of the screen height
 const SHEET_PEEK_PX = 150; // same as .drawer.sheet-peek in index.css
 
-function Drawer({ trip, tabs, tab, setTab, badDays, open, setOpen, readOnly, children }) {
+function Drawer({ trip, tab, setTab, badDays, open, setOpen, readOnly, children }) {
   const navigate = useNavigate();
   const [panel, setPanel] = useState(null); // null = the tabs, "edit" = trip details, "share" = sharing
   const togglePanel = (name) => setPanel((p) => (p === name ? null : name));
@@ -461,7 +483,7 @@ function Drawer({ trip, tabs, tab, setTab, badDays, open, setOpen, readOnly, chi
       ) : (
         <>
           <nav className="tabs-bar" role="tablist">
-            {tabs.map(([id, label]) => (
+            {TABS.map(([id, label]) => (
               <button
                 key={id}
                 role="tab"

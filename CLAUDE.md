@@ -120,6 +120,15 @@ frontend 66 + lint. Re-verified the same way after the rename on 2026-11-27
      1 search, 600 m, whole turn 24 s).
      Vitest only runs from PowerShell here (Git Bash's path makes it load
      itself twice: "Cannot read properties of undefined (reading 'config')").
+   - Then: the trip page's chat is a side panel (opposite the drawer, open by
+     default on desktop, a bottom sheet + "AI" button on phones, stays
+     mounted when hidden so the AI keeps going). A new-trip chat hands its
+     session to the trip it created and navigates there (the prompt says
+     create the trip first: ~9 s to the map). Ghost indicators on the map
+     (`aiActivity` in ai/chat.js): a pulsing cursor with what it's doing,
+     dashed pins for its last search, a glow on rows it just wrote; the map
+     glides to the cursor when it's off screen. Tool steps expose `call_id`
+     and `data` (search places, written ref) for this.
    - Order: foundation and adapters → agent loop and tools → chat UI →
      web search (optional SearXNG container, `fetch_page` with SSRF
      protection) → MCP server (per-user API tokens) → later: clickable
