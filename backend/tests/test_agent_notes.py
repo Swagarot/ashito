@@ -72,7 +72,7 @@ def test_a_long_turn_is_fitted_into_a_small_context(client, alice, kyoto, model,
     last = model.calls[-1][1]
     assert last[0].content.startswith(agent.LEFT_OUT) and "Kyoto" in last[0].content
     assert last[0].content.endswith("find temples")
-    assert sum(len(m.content) for m in last) <= agent.context_chars(4096) + 1000  # tool-call overhead aside
+    assert sum(len(m.content) for m in last) <= agent.MIN_CONTEXT_CHARS + 1000  # tool-call overhead aside
 
 
 KINKAKU_LIKE = {"osm_ref": "W1", "name": "Some temple", "category": "Temple", "lat": 35.0, "lng": 135.7, "zoom": 15}

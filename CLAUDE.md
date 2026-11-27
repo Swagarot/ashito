@@ -151,6 +151,13 @@ frontend 66 + lint. Re-verified the same way after the rename on 2026-11-27
      work needs (single point framed at city level, +-0.04 deg). Prompt:
      don't ask for exact dates, rough time is enough, decide when told to
      (qwen kept asking for exact dates).
+   - Stays: `add_stay` / `update_stay` tools (a general area per base city,
+     "X: central area (choose a hotel)", bookends on, overlap warning); the
+     prompt has the AI decide bases and stays first. AI badge on stays.
+     Context budget fixed: Ollama's num_ctx also holds the thinking and the
+     answer, so history gets 50% of it minus the measured system+tools size
+     (25% on a retry); a reply cut off by a full context is retried once with
+     the tight budget. Live: 6 days Israel, 3 bases... finished in 280 s.
    - Order: foundation and adapters → agent loop and tools → chat UI →
      web search (optional SearXNG container, `fetch_page` with SSRF
      protection) → MCP server (per-user API tokens) → later: clickable

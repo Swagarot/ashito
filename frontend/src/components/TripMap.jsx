@@ -257,7 +257,12 @@ export default function TripMap({ days, trip }) {
       {(trip.lodgings ?? [])
         .filter((s) => s.lat != null)
         .map((stay) => (
-          <Marker key={stay.id} position={[stay.lat, stay.lng]} icon={pin("🛏", "#3b3f46")} zIndexOffset={800}>
+          <Marker
+            key={stay.id}
+            position={[stay.lat, stay.lng]}
+            icon={pin("🛏", "#3b3f46", { glow: glowing(stay.id) })}
+            zIndexOffset={800}
+          >
             <Tooltip direction="top" offset={[0, -14]}>
               Stay: {stay.name}
             </Tooltip>

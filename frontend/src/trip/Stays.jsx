@@ -63,6 +63,11 @@ function Stay({ stay, tripId }) {
       <div className="stay-top">
         <div className="stop-body">
           <span className="stop-name">{stay.name}</span>
+          {stay.ai_session_id && (
+            <span className="ai-badge" title="Added by the AI: swap in your real place to stay">
+              AI
+            </span>
+          )}
           <p className="muted small">
             {stay.check_in && stay.check_out
               ? `${formatDay(stay.check_in)} → ${formatDay(stay.check_out)} · ${nights} night${nights === 1 ? "" : "s"}`

@@ -49,6 +49,7 @@ How to work:
 - Each user message comes with the trip as it is right now, between <trip> tags. Items have refs in [brackets]; days are numbered from 1.
 - Before adding a place, look it up with search_places and use its lat, lng and osm_ref. Never make up coordinates.
 - Make the changes yourself instead of describing them; take as many steps as the request needs.
+- For a trip of more than a day, decide the bases first and add a stay for each (add_stay): a general area in each base city with check-in/check-out dates covering every night, which the user later swaps for their real hotel. Then plan each day around that day's base; travel days move between bases.
 - Plan days people enjoy: not too many stops, nearby places together, sensible times, travel between them in mind.
 - Don't hold up the plan with questions. A rough time is enough ("second half of December" -> pick dates like Dec 16-29 of the coming December); when the user leaves something to you ("whatever fits", "you decide"), decide. Say in your reply what you assumed, so they can change it. Only ask first when you don't know where the trip goes at all.
 - Deleting something the user made asks them first. That is normal; carry on with their answer.
@@ -168,17 +169,21 @@ def cancelled(session):
     return session.cancel_requested
 
 
-def chat(provider, session):
+def chat(provider, session, tight=False):
+    """One model call. `tight`: the last one overflowed the context, so send
+    much less history (the notes and the current trip carry the plan)."""
     delays = list(RETRY_DELAYS)
+    system, tools = system_prompt(), tools_for(session)
     messages = history(session)
     if provider.name != "anthropic":
         # Local models have small contexts. (Anthropic's history must go back
         # unchanged: its thinking blocks are checked, and its context is 1M.)
-        budget = context_chars(getattr(provider, "num_ctx", None) or current_app.config.get("AI_NUM_CTX"))
-        messages = fit(shorten(messages), budget, fresh_state(session))
+        num_ctx = getattr(provider, "num_ctx", None) or current_app.config.get("AI_NUM_CTX")
+        fixed = len(system) + len(json.dumps([dataclasses.asdict(t) for t in tools]))
+        messages = fit(shorten(messages), context_chars(num_ctx, fixed, tight), fresh_state(session))
     while True:
         try:
-            return provider.chat(system_prompt(), messages, tools_for(session))
+            return provider.chat(system, messages, tools)
         except ProviderError as e:
             if not e.retryable or not delays:
                 raise
@@ -234,10 +239,22 @@ def shorten(messages, keep=KEEP_FULL_RESULTS):
     return out
 
 
-def context_chars(num_ctx):
-    """Characters of history that fit: ~3 characters a token, with room left
-    for the system prompt, the tool list and the answer."""
-    return max(int((num_ctx or 16384) * 3 * 0.6) - 6000, 4000)
+def overflowed(reply):
+    return reply.stop == MAX_TOKENS and reply.usage.get("near_context_limit") and not reply.message.tool_calls
+
+
+MIN_CONTEXT_CHARS = 3000
+CHARS_PER_TOKEN = 3
+
+
+def context_chars(num_ctx, fixed_chars=0, tight=False):
+    """Characters of history to send. In Ollama the context holds everything:
+    the system prompt and tool list (`fixed_chars`), the history, AND the
+    model's thinking and answer, which can run to thousands of tokens. So
+    the prompt gets half of it (a quarter after an overflow), ~3 characters
+    a token."""
+    share = 0.25 if tight else 0.5
+    return max(int((num_ctx or 16384) * share * CHARS_PER_TOKEN) - fixed_chars, MIN_CONTEXT_CHARS)
 
 
 def fresh_state(session):
@@ -301,6 +318,10 @@ def turn(session, approve=None):
         if stuck:
             return finish(session, "idle", notice=stuck)
         reply = chat(provider, session)
+        if overflowed(reply):
+            # The context filled up mid-answer (Ollama then just stops). Try
+            # once more with far less history instead of giving up.
+            reply = chat(provider, session, tight=True)
         add_step(session, "assistant", reply.message)
         if reply.stop == REFUSAL:
             return finish(session, "idle", notice="The model declined to answer that.")

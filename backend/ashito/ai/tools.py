@@ -27,7 +27,7 @@ from sqlalchemy import select
 from .. import places, travelinfo
 from ..access import EDITOR, OWNER, RANK, VIEWER, role_in
 from ..extensions import db
-from ..extras import KINDS
+from ..extras import KINDS, check_stay
 from ..models import AiChange, ChecklistItem, Day, Lodging, SavedPlace, Stop, Trip, utcnow
 from ..trips import DAY_FIELDS, STOP_FIELDS, TRIP_FIELDS, check_dates, next_position
 from ..validation import ValidationError, load
@@ -268,7 +268,8 @@ def overview(trip):
     for label, rows, fmt in (
         ("Ideas (not on a day)", live(trip.ideas), lambda r: f"{r.name}{coords(r)}"),
         ("Checklist", live(trip.checklist), lambda r: f"{'[x]' if r.done else '[ ]'} {r.text}"),
-        ("Lodgings", live(trip.lodgings), lambda r: f"{r.name} {r.check_in or '?'} to {r.check_out or '?'}"),
+        ("Stays (where the user sleeps)", live(trip.lodgings),
+         lambda r: f"{r.name}{coords(r)} {r.check_in or '?'} to {r.check_out or '?'}"),
     ):
         if rows:
             lines.append(f"{label}:")
@@ -570,6 +571,54 @@ def add_idea(ctx, args):
     return {"ok": True, "ref": ref(idea)}, f"Saved {idea.name} as an idea", True
 
 
+STAY_KEYS = ("name", "lat", "lng", "address", "check_in", "check_out")
+
+
+def overlaps(trip, stay):
+    """Other stays whose nights overlap this one's (check-out day = next check-in is fine)."""
+    if not (stay.check_in and stay.check_out):
+        return []
+    return [s for s in live(trip.lodgings) if s is not stay and s.check_in and s.check_out
+            and s.check_in < stay.check_out and stay.check_in < s.check_out]
+
+
+def stay_result(trip, stay):
+    result = {"ok": True, "ref": ref(stay)}
+    clash = overlaps(trip, stay)
+    if clash:
+        result["warning"] = "Overlaps with: " + ", ".join(f"[{ref(s)}] {s.name}" for s in clash) + \
+            ". One place to sleep per night: fix the dates."
+    return result
+
+
+def add_stay(ctx, args):
+    trip = ctx.require()
+    data = load(KINDS["lodgings"][1], data=pick(args, STAY_KEYS))
+    check_stay(data)
+    changes = Changes(ctx)
+    # bookends: every day in its dates starts and ends there (routes, travel times).
+    stay = Lodging(trip_id=trip.id, bookends=True, **data)
+    changes.created(stay)
+    changes.commit()
+    nights = f" ({stay.check_in} to {stay.check_out})" if stay.check_in and stay.check_out else ""
+    return stay_result(trip, stay), f"Added the stay {stay.name}{nights}", True
+
+
+def update_stay(ctx, args):
+    trip = ctx.require()
+    _, stay = find_ref(ctx, args.get("stay"), ["lodging"])
+    data = load(KINDS["lodgings"][1], partial=True, data=pick(args, STAY_KEYS))
+    if not data:
+        raise ToolError("Give at least one field to change.")
+    check_stay({"check_in": data.get("check_in", stay.check_in), "check_out": data.get("check_out", stay.check_out)})
+    changes = Changes(ctx)
+    changes.before(stay)
+    for key, value in data.items():
+        setattr(stay, key, value)
+    changes.commit()
+    return stay_result(trip, stay), f"Updated the stay {stay.name} ({', '.join(data)})", True
+
+
 def add_checklist_item(ctx, args):
     trip = ctx.require()
     data = load(KINDS["checklist"][1], data=pick(args, ("text",)))
@@ -680,6 +729,15 @@ register("update_stop", "Change a stop, or move it to another day or position.",
                  "day": DAY_NO, "position": INT, "visited": {"type": "boolean"}}, ["stop"]), update_stop)
 register("add_idea", "Save a place as an idea: worth visiting, not on a day yet.",
          schema({**PLACE, "notes": STR}, ["name"]), add_idea)
+register("add_stay", "Add where the user sleeps for some nights: one stay per base city or area, with check_in and "
+         "check_out dates. Use a general place (e.g. name \"Jerusalem: central area (choose a hotel)\" at the "
+         "area's lat/lng from search_places); the user swaps in their real hotel later. Each day in its dates "
+         "starts and ends there.",
+         schema({"name": STR, "lat": NUM, "lng": NUM, "address": STR, "check_in": DATE, "check_out": DATE},
+                ["name", "lat", "lng", "check_in", "check_out"]), add_stay)
+register("update_stay", "Change a stay's dates, name or place.",
+         schema({"stay": REF, "name": STR, "lat": NUM, "lng": NUM, "address": STR, "check_in": DATE,
+                 "check_out": DATE}, ["stay"]), update_stay)
 register("add_checklist_item", "Add something to the packing / to-do checklist.",
          schema({"text": STR}, ["text"]), add_checklist_item)
 register("save_notes", "Replace your planning notes for this trip (Markdown, under 4000 characters): what the "

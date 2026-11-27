@@ -98,7 +98,9 @@ function spans(line) {
 
 // --- What the map shows while the AI works ------------------------------------------
 
-const WRITES = new Set(["add_stop", "update_stop", "add_idea", "add_day", "update_day", "delete_item"]);
+const WRITES = new Set([
+  "add_stop", "update_stop", "add_idea", "add_day", "update_day", "delete_item", "add_stay", "update_stay",
+]);
 
 function cursorLabel(call) {
   const a = call.arguments ?? {};
@@ -117,6 +119,10 @@ function cursorLabel(call) {
       return a.name ? `Updating ${a.name}` : "Updating a stop";
     case "create_trip":
       return "Creating the trip";
+    case "add_stay":
+      return a.name ? `Setting up a stay: ${a.name}` : "Setting up a stay";
+    case "update_stay":
+      return "Changing a stay";
     case "delete_item":
       return "Removing something";
     default:

@@ -451,8 +451,21 @@ def test_refusal_and_cut_off_answers(client, alice, kyoto, model):
     model.replies = [Reply(Message("assistant", ""), REFUSAL)]
     sid = start(client, alice, kyoto["trip"])
     assert say(client, alice, sid, "x")["steps"][-1]["summary"] == "The model declined to answer that."
-    model.replies = [Reply(Message("assistant", "..."), MAX_TOKENS, {"near_context_limit": True})]
+    # Overflowing the context twice in a row (the retry with less history too): give up with a note.
+    overflow = Reply(Message("assistant", "..."), MAX_TOKENS, {"near_context_limit": True})
+    model.replies = [overflow, overflow]
     assert "AI_NUM_CTX" in say(client, alice, sid, "y")["steps"][-1]["summary"]
+
+
+def test_an_overflow_is_retried_with_less_history(client, alice, kyoto, model):
+    from ashito.ai.base import MAX_TOKENS, Message, Reply
+    overflow = Reply(Message("assistant", "cut off mid-thou"), MAX_TOKENS, {"near_context_limit": True})
+    model.replies = [overflow, model.text("Carrying on from the notes.")]
+    sid = start(client, alice, kyoto["trip"])
+    session = say(client, alice, sid, "plan it all")
+    assert session["status"] == "idle" and session["steps"][-1]["text"] == "Carrying on from the notes."
+    # The cut-off reply wasn't kept in the history.
+    assert [s["role"] for s in session["steps"]] == ["user", "assistant"]
 
 
 def test_busy_session_and_interrupted_jobs(client, alice, kyoto, model, app, monkeypatch):
