@@ -415,6 +415,11 @@ function Stop({ stop, index, day, days, previous, leg }) {
           <a className="stop-name" href={mapsUrl(stop)} target="_blank" rel="noreferrer">
             {stop.name}
           </a>
+          {stop.ai_session_id && (
+            <span className="ai-badge" title="Added by the AI">
+              AI
+            </span>
+          )}
           {(stop.rating || stop.visited) && (
             <p className="memory-line small">
               {stop.rating ? <Stars value={stop.rating} size="small" /> : null}

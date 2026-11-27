@@ -2180,3 +2180,24 @@ button.ai-example {
   align-items: center;
   gap: 12px;
 }
+
+/* The chat inside a trip's "Ask AI" tab: no card around it. */
+.ai-embedded .ai-log {
+  max-height: none;
+}
+.ai-embedded .ai-chat-head h2 {
+  font-size: 1.05rem;
+}
+.ai-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.03em;
+  vertical-align: 2px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}

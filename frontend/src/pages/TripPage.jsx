@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { useAiStatus } from "../ai/session.js";
 import AppMenu from "../components/AppMenu.jsx";
 import { TripForm } from "../components/forms.jsx";
 import { HomeIcon } from "../components/icons.jsx";
@@ -25,6 +26,7 @@ import WeatherTab from "../trip/WeatherTab.jsx";
 // that ☰ opens: from the left, or the right for right-to-left languages.
 // On phones the drawer is a bottom sheet you drag up and down.
 const TripMap = lazy(() => import("../components/TripMap.jsx"));
+const AiChat = lazy(() => import("../ai/AiChat.jsx"));
 
 const TABS = [
   ["itinerary", "Itinerary"],
@@ -33,6 +35,7 @@ const TABS = [
   ["notes", "Notes"],
   ["weather", "Weather"],
 ];
+const AI_TAB = ["ai", "AI"];
 
 const NO_STAYS = []; // a stable empty list (a new [] each render would re-run effects)
 
@@ -117,6 +120,7 @@ export default function TripPage() {
   const { tripId } = useParams();
   const trip = useTrip(tripId);
   const { online } = useStore();
+  const ai = useAiStatus();
   const [highlight, setHighlight] = useState(null);
   const [preview, setPreview] = useState(null);
   const [tab, setTab] = useState("itinerary");
@@ -182,6 +186,10 @@ export default function TripPage() {
   }
 
   const readOnly = trip.role === "viewer";
+  // Changing the trip through the AI needs the same rights as by hand.
+  const canAsk = ai?.enabled && online && !readOnly;
+  const tabs = canAsk ? [...TABS, AI_TAB] : TABS;
+  const shownTab = tab === "ai" && !canAsk ? "itinerary" : tab;
   const pinned = trip.days.flatMap((d) => d.stops).filter((s) => s.lat != null);
   const near = centerOf(pinned) ?? (trip.dest_lat != null ? { lat: trip.dest_lat, lng: trip.dest_lng } : null);
   const badDays = trip.days.filter((d) => weatherFor(d)?.warnings.some((w) => w.level === "warn")).length;
@@ -242,12 +250,28 @@ export default function TripPage() {
             </>
           }
         />
-        <Drawer trip={trip} tab={tab} setTab={setTab} badDays={badDays} open={open} setOpen={setOpen} readOnly={readOnly}>
-          {tab === "itinerary" && <ItineraryTab trip={trip} near={near} />}
-          {tab === "ideas" && <IdeasTab trip={trip} near={near} />}
-          {tab === "expenses" && <ExpensesTab trip={trip} />}
-          {tab === "notes" && <NotesTab key={trip.id} trip={trip} />}
-          {tab === "weather" && <WeatherTab trip={trip} />}
+        <Drawer
+          trip={trip}
+          tabs={tabs}
+          tab={shownTab}
+          setTab={setTab}
+          badDays={badDays}
+          open={open}
+          setOpen={setOpen}
+          readOnly={readOnly}
+        >
+          {shownTab === "itinerary" && <ItineraryTab trip={trip} near={near} />}
+          {shownTab === "ideas" && <IdeasTab trip={trip} near={near} />}
+          {shownTab === "expenses" && <ExpensesTab trip={trip} />}
+          {shownTab === "notes" && <NotesTab key={trip.id} trip={trip} />}
+          {shownTab === "weather" && <WeatherTab trip={trip} />}
+          {shownTab === "ai" && (
+            <div className="tab-body">
+              <Suspense fallback={<p className="muted">Loading…</p>}>
+                <AiChat key={trip.id} tripId={trip.id} />
+              </Suspense>
+            </div>
+          )}
         </Drawer>
       </main>
     </TripViewContext.Provider>
@@ -259,7 +283,7 @@ export default function TripPage() {
 const SHEET_SNAPS = { half: 0.5, full: 0.92 }; // share of the screen height
 const SHEET_PEEK_PX = 150; // same as .drawer.sheet-peek in index.css
 
-function Drawer({ trip, tab, setTab, badDays, open, setOpen, readOnly, children }) {
+function Drawer({ trip, tabs, tab, setTab, badDays, open, setOpen, readOnly, children }) {
   const navigate = useNavigate();
   const [panel, setPanel] = useState(null); // null = the tabs, "edit" = trip details, "share" = sharing
   const togglePanel = (name) => setPanel((p) => (p === name ? null : name));
@@ -437,7 +461,7 @@ function Drawer({ trip, tab, setTab, badDays, open, setOpen, readOnly, children 
       ) : (
         <>
           <nav className="tabs-bar" role="tablist">
-            {TABS.map(([id, label]) => (
+            {tabs.map(([id, label]) => (
               <button
                 key={id}
                 role="tab"

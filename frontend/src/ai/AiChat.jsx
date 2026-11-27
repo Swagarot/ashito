@@ -3,23 +3,30 @@ import { Link } from "react-router";
 import { api } from "../api.js";
 import { ErrorMessage } from "../components/common.jsx";
 import { useTripList } from "../store/hooks.js";
-import { refreshList } from "../store/store.js";
+import { refreshList, refreshTrip } from "../store/store.js";
 import { changedTrip, chatItems, parseAnswer } from "./chat.js";
 import { storedSession, storeSession } from "./session.js";
 
-// The AI chat for planning a new trip from scratch (on the trips page).
+// The AI chat. Two places use it:
+// - the trips page (no tripId): plan a new trip from scratch; the AI creates it;
+// - a trip's "Ask AI" tab (tripId): change that trip.
 // The AI works on the server in the background (backend ai/agent.py); this
-// polls the session for new steps while it's running, and refreshes the trip
-// list whenever a step changed a trip, so the new trip's card fills in live.
+// polls the session for new steps while it's running, and reloads the trip
+// (or the trip list) whenever a step changed something, so you watch it happen.
 
 const POLL_MS = 1500;
 
-const EXAMPLES = [
+const NEW_TRIP_EXAMPLES = [
   "A long weekend in Lisbon in May: food, viewpoints, easy pace",
   "5 days in Kyoto in April with temples, gardens and good ramen",
 ];
+const TRIP_EXAMPLES = [
+  "Plan the empty days with a relaxed pace",
+  "Add a good lunch spot near each day's stops",
+  "Check the weather and move outdoor stops off rainy days",
+];
 
-export default function AiChat({ onClose }) {
+export default function AiChat({ tripId = null, onClose = null }) {
   const [session, setSession] = useState(null); // the session, without its steps
   const [steps, setSteps] = useState([]);
   const [text, setText] = useState("");
@@ -28,7 +35,9 @@ export default function AiChat({ onClose }) {
   const lastSeq = useRef(0);
   const loading = useRef(false);
   const logRef = useRef(null);
+  const endRef = useRef(null);
   const trips = useTripList();
+  const refresh = useCallback(() => (tripId ? refreshTrip(tripId) : refreshList()), [tripId]);
 
   // Fetch the session's new steps (all of them when `reset`).
   const load = useCallback(async (id, reset = false) => {
@@ -41,21 +50,21 @@ export default function AiChat({ onClose }) {
       for (const s of fresh) lastSeq.current = Math.max(lastSeq.current, s.seq);
       setSteps((prev) => (reset ? fresh : [...prev, ...fresh]));
       setSession(rest);
-      if (changedTrip(fresh)) refreshList();
+      if (changedTrip(fresh)) refresh();
     } finally {
       loading.current = false;
     }
-  }, []);
+  }, [refresh]);
 
   // Pick up the chat from before a reload.
   useEffect(() => {
-    const id = storedSession();
+    const id = storedSession(tripId);
     if (!id) return;
     load(id, true).catch((e) => {
-      if (e.status === 404) storeSession(null); // gone (another account, or deleted)
+      if (e.status === 404) storeSession(tripId, null); // gone (another account, or deleted)
       else setError(e);
     });
-  }, [load]);
+  }, [load, tripId]);
 
   // Poll while the AI works.
   const running = session?.status === "running";
@@ -65,11 +74,12 @@ export default function AiChat({ onClose }) {
     return () => clearInterval(timer);
   }, [running, session?.id, load]);
 
-  // Keep the newest message in view.
+  // Keep the newest message in view: the log scrolls itself on the trips
+  // page; in a trip's drawer the whole drawer scrolls.
   useEffect(() => {
-    const log = logRef.current;
-    if (log) log.scrollTop = log.scrollHeight;
-  }, [steps, session?.status]);
+    if (tripId) endRef.current?.scrollIntoView({ block: "nearest" });
+    else if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+  }, [steps, session?.status, tripId]);
 
   async function act(fn) {
     setError(null);
@@ -87,8 +97,8 @@ export default function AiChat({ onClose }) {
     act(async () => {
       let id = session?.id;
       if (!id) {
-        id = (await api("/ai/sessions", { method: "POST", body: {} })).id;
-        storeSession(id);
+        id = (await api("/ai/sessions", { method: "POST", body: tripId ? { trip_id: tripId } : {} })).id;
+        storeSession(tripId, id);
       }
       await api(`/ai/sessions/${id}/messages`, { method: "POST", body: { text: message } });
       setText("");
@@ -112,12 +122,12 @@ export default function AiChat({ onClose }) {
     act(async () => {
       await api(`/ai/sessions/${session.id}/undo`, { method: "POST" });
       await load(session.id);
-      refreshList();
+      refresh();
     });
   };
 
   function newChat() {
-    storeSession(null);
+    storeSession(tripId, null);
     setSession(null);
     setSteps([]);
     setError(null);
@@ -131,13 +141,15 @@ export default function AiChat({ onClose }) {
   }
 
   const items = chatItems(steps);
-  const tripExists = session?.trip_id && trips?.some((t) => t.id === session.trip_id);
+  const tripExists = !tripId && session?.trip_id && trips?.some((t) => t.id === session.trip_id);
+  const examples = tripId ? TRIP_EXAMPLES : NEW_TRIP_EXAMPLES;
+  const title = tripId ? "Ask AI" : "Plan a trip with AI";
   const busy = running || sending;
 
   return (
-    <section className="card ai-chat" aria-label="Plan a trip with AI">
+    <section className={tripId ? "ai-chat ai-embedded" : "card ai-chat"} aria-label={title}>
       <div className="ai-chat-head">
-        <h2>Plan a trip with AI</h2>
+        <h2>{title}</h2>
         {session && <span className="muted small ai-model">{session.model}</span>}
         <span className="ai-chat-actions">
           {session && !busy && (
@@ -145,9 +157,11 @@ export default function AiChat({ onClose }) {
               New chat
             </button>
           )}
-          <button className="link" onClick={onClose}>
-            Close
-          </button>
+          {onClose && (
+            <button className="link" onClick={onClose}>
+              Close
+            </button>
+          )}
         </span>
       </div>
 
@@ -155,11 +169,12 @@ export default function AiChat({ onClose }) {
         {items.length === 0 && (
           <div className="ai-intro">
             <p className="muted">
-              Describe the trip you have in mind. The AI creates it and fills in the days while you watch; you can
-              change or undo anything afterwards.
+              {tripId
+                ? "Ask for changes to this trip. The AI edits it directly while you watch, asks before deleting anything you added, and everything it does can be undone."
+                : "Describe the trip you have in mind. The AI creates it and fills in the days while you watch; you can change or undo anything afterwards."}
             </p>
             <div className="ai-examples">
-              {EXAMPLES.map((example) => (
+              {examples.map((example) => (
                 <button key={example} type="button" className="ai-example" onClick={() => setText(example)}>
                   {example}
                 </button>
@@ -187,6 +202,7 @@ export default function AiChat({ onClose }) {
           </div>
         )}
         {session?.status === "failed" && session.error && <p className="error">{session.error}</p>}
+        <span ref={endRef} />
       </div>
 
       {tripExists && (
@@ -200,7 +216,9 @@ export default function AiChat({ onClose }) {
           rows={2}
           value={text}
           maxLength={4000}
-          placeholder={session ? "Ask for changes, or say what's next…" : "Where to, when, and what do you like?"}
+          placeholder={
+            tripId ? "What should change?" : session ? "Ask for changes, or say what's next…" : "Where to, when, and what do you like?"
+          }
           aria-label="Message to the AI"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {

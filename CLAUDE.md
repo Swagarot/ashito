@@ -111,7 +111,13 @@ frontend 66 + lint. Re-verified the same way after the rename on 2026-11-27
      running, refreshes the trip list when a step changed a trip; Yes/No for
      confirmations, Stop, Undo, "Open the trip". Checked in headless Chrome
      against qwen3.5:35b: a Lisbon weekend in ~65-90 s, no console errors.
-     Not yet: the chat on the trip page itself (to change an existing trip).
+     Then (same day) the trip page's "AI" drawer tab (same component with
+     `tripId`, one remembered chat per trip, reloads the trip when the AI
+     changes it, hidden for viewers) and an "AI" badge on AI-made stops.
+     search_places takes lat/lng: results only within ~1.5 km (else ~5 km,
+     Photon `bbox`), sorted with km_away. Photon's lat/lon bias alone was too
+     weak ("lunch near Kinkaku-ji": 7-11 searches, 2.5 km away; with the box:
+     1 search, 600 m, whole turn 24 s).
      Vitest only runs from PowerShell here (Git Bash's path makes it load
      itself twice: "Cannot read properties of undefined (reading 'config')").
    - Order: foundation and adapters → agent loop and tools → chat UI →

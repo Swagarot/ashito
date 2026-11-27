@@ -151,12 +151,16 @@ def to_result(feature):
     }
 
 
-def search_photon(q, lat, lng, lang="en"):
+def search_photon(q, lat, lng, lang="en", bbox=None):
     params = {"q": q, "limit": 10, "lang": lang if lang in PHOTON_LANGUAGES else "en"}
     if lat is not None:
         # Bias towards the trip (the map's centre or the trip's stops), so
         # "cathedral" finds the one in the city you're planning, not anywhere.
         params.update(lat=lat, lon=lng)
+    if bbox:
+        # Only inside this box (min lng, min lat, max lng, max lat): the bias
+        # above is too weak for "restaurant near this stop".
+        params["bbox"] = ",".join(f"{v:.5f}" for v in bbox)
     data = fetch_json("photon", PHOTON, params)
     results, seen = [], set()
     for f in data.get("features", []):

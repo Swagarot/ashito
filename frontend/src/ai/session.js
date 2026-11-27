@@ -1,22 +1,23 @@
-// What the trips page needs to know about the AI chat without loading it:
-// whether AI is on, and whether a chat was going before a reload.
+// What the pages need to know about the AI chat without loading it: whether
+// AI is on, and which chat was going before a reload.
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 
-const SESSION_KEY = "ashito.ai.newTripSession";
+// One remembered chat for planning new trips, and one per existing trip.
+const sessionKey = (tripId) => (tripId ? `ashito.ai.trip.${tripId}` : "ashito.ai.newTripSession");
 
-export function storedSession() {
+export function storedSession(tripId = null) {
   try {
-    return localStorage.getItem(SESSION_KEY);
+    return localStorage.getItem(sessionKey(tripId));
   } catch {
     return null;
   }
 }
 
-export function storeSession(id) {
+export function storeSession(tripId, id) {
   try {
-    if (id) localStorage.setItem(SESSION_KEY, id);
-    else localStorage.removeItem(SESSION_KEY);
+    if (id) localStorage.setItem(sessionKey(tripId), id);
+    else localStorage.removeItem(sessionKey(tripId));
   } catch {
     // Not kept: the chat just starts fresh after a reload.
   }

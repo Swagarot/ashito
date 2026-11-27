@@ -18,6 +18,7 @@ far more often than ids.
 """
 import datetime as dt
 import json
+import math
 import uuid
 from decimal import Decimal
 
@@ -294,28 +295,75 @@ def get_trip(ctx, args):
     return overview(ctx.require(need=VIEWER)), None, False
 
 
+def point(args):
+    """(lat, lng) from the arguments when both are valid numbers, else (None, None)."""
+    try:
+        lat, lng = float(args["lat"]), float(args["lng"])
+    except (KeyError, TypeError, ValueError):
+        return None, None
+    return (lat, lng) if -90 <= lat <= 90 and -180 <= lng <= 180 else (None, None)
+
+
+NEARBY_KM = (1.5, 5)  # search radius around a given point, then wider if nothing's there
+
+
+def box_around(lat, lng, km):
+    dlat = km / 111.0
+    dlng = km / (111.0 * max(math.cos(math.radians(lat)), 0.01))
+    return (lng - dlng, lat - dlat, lng + dlng, lat + dlat)
+
+
+def distance_km(lat1, lng1, lat2, lng2):
+    dlat = (lat2 - lat1) * 111.0
+    dlng = (lng2 - lng1) * 111.0 * math.cos(math.radians((lat1 + lat2) / 2))
+    return round(math.hypot(dlat, dlng), 1)
+
+
 def search_places(ctx, args):
     query = " ".join(str(args.get("query") or "").split())
     if len(query) < 2 or len(query) > 200:
         raise ToolError("query must be 2 to 200 characters.")
     if args.get("near"):
         query = f"{query} {str(args['near'])[:100]}"
-    lat = lng = None
-    trip = ctx.trip
-    if trip is not None:
-        lat, lng = trip.dest_lat, trip.dest_lng
-        if lat is None:
-            first = next((s for d in live_days(trip) for s in live_stops(d) if s.lat is not None), None)
-            lat, lng = (first.lat, first.lng) if first else (None, None)
+    lat, lng = point(args)
     if lat is not None:
-        lat, lng = round(lat, 2), round(lng, 2)
-    key = (query.lower(), lat, lng, "en")
+        # Near a point (e.g. a stop): only results within ~1.5 km, else ~5 km,
+        # with their distance, so the model can pick the closest.
+        lat, lng = round(lat, 3), round(lng, 3)
+        for km in NEARBY_KM:
+            results = photon(query, lat, lng, box_around(lat, lng, km))
+            if results:
+                break
+        results = [{**pick(r, RESULT_KEYS), "km_away": distance_km(lat, lng, r["lat"], r["lng"])}
+                   for r in results]
+        results.sort(key=lambda r: r["km_away"])
+    else:
+        # Otherwise biased towards the trip: its destination or first placed stop.
+        trip = ctx.trip
+        if trip is not None:
+            lat, lng = trip.dest_lat, trip.dest_lng
+            if lat is None:
+                first = next((s for d in live_days(trip) for s in live_stops(d) if s.lat is not None), None)
+                lat, lng = (first.lat, first.lng) if first else (None, None)
+        if lat is not None:
+            lat, lng = round(lat, 2), round(lng, 2)
+        results = [pick(r, RESULT_KEYS) for r in photon(query, lat, lng)]
+    if not results:
+        hint = "No places found. Try other words: a name, or a kind of place like restaurant, cafe, museum."
+        return hint, None, False
+    return {"results": results[:5]}, None, False
+
+
+RESULT_KEYS = ("name", "category", "address", "lat", "lng", "osm_ref")
+
+
+def photon(query, lat, lng, bbox=None):
+    key = (query.lower(), lat, lng, "en", bbox)
     try:
-        results = places.cached(places._search_cache, "search", key, lambda: places.search_photon(query, lat, lng))
+        return places.cached(places._search_cache, "search", key,
+                             lambda: places.search_photon(query, lat, lng, bbox=bbox))
     except places.UpstreamError:
         raise ToolError("Place search is unavailable right now. Try again later or go on without it.")
-    results = [pick(r, ("name", "category", "address", "lat", "lng", "osm_ref")) for r in results[:5]]
-    return {"results": results} if results else "No places found. Try other words.", None, False
 
 
 WEATHER_CODES = {
@@ -582,8 +630,12 @@ def register(name, description, parameters, func, needs_trip=True):
 
 register("get_trip", "The trip as it is now: days, stops with refs, ideas, checklist, lodgings.",
          schema({}), get_trip)
-register("search_places", "Find real places (sights, restaurants, hotels, cities). Returns coordinates and osm_ref.",
-         schema({"query": STR, "near": {"type": "string", "description": "City or area to search in"}}, ["query"]),
+register("search_places", "Find real places (sights, restaurants, hotels, cities). Returns coordinates and osm_ref. "
+         "Search by name or by kind of place (restaurant, ramen, cafe, museum, park), not by words like \"lunch\". "
+         "To find places near a stop, pass its lat and lng: results are then within a few km, with km_away.",
+         schema({"query": STR, "near": {"type": "string", "description": "City or area to search in"},
+                 "lat": {"type": "number", "description": "Search around this point"},
+                 "lng": NUM}, ["query"]),
          search_places, needs_trip=None)
 register("get_weather", "Daily forecast at a spot (for the trip's dates when set; 16 days ahead at most).",
          schema({"lat": NUM, "lng": NUM}, ["lat", "lng"]), get_weather, needs_trip=None)

@@ -23,7 +23,7 @@ def model(app, monkeypatch):
     """The scripted model: queue replies on model.replies."""
     fake = FakeProvider(model="fake-qwen")
     monkeypatch.setitem(app.extensions, "ai", fake)
-    monkeypatch.setattr(places, "search_photon", lambda q, lat, lng, lang="en": [KINKAKU])
+    monkeypatch.setattr(places, "search_photon", lambda q, lat, lng, lang="en", bbox=None: [KINKAKU])
     monkeypatch.setattr(places, "load_details", lambda ref, lang="en": {
         "photo_url": "https://commons.wikimedia.org/wiki/Special:FilePath/K.jpg?width=640",
         "website": "https://www.shokoku-ji.jp", "opening_hours": "09:00-17:00",
@@ -439,3 +439,32 @@ def test_rewriting_a_stop_as_another_place(client, alice, kyoto, model):
     assert [s["name"] for s in stops] == ["Kinkaku-ji", "Second"]
     assert (stops[0]["website"], stops[0]["category"]) == ("https://www.shokoku-ji.jp", "Buddhist temple")
     assert stops[0]["photo_url"].startswith("https://commons.wikimedia.org/")
+
+
+def test_search_near_a_point(client, alice, kyoto, model, monkeypatch):
+    seen = []
+    far = {**KINKAKU, "osm_ref": "N9", "name": "Far cafe", "lat": 35.06, "lng": 135.75}
+
+    def photon(q, lat, lng, lang="en", bbox=None):
+        seen.append((q, lat, lng, bbox and tuple(round(v, 3) for v in bbox)))
+        if bbox and bbox[2] - bbox[0] < 0.05:
+            return []  # nothing within ~1.5 km: the search widens
+        return [far, KINKAKU]
+    monkeypatch.setattr(places, "search_photon", photon)
+    model.replies = [
+        model.call("search_places", query="cafe", lat=35.03944, lng=135.72921),
+        model.call("search_places", query="cafe", lat="x", lng=135.7),
+        model.text("Found some."),
+    ]
+    sid = start(client, alice, kyoto["trip"])
+    say(client, alice, sid, "cafe near Kinkaku-ji")
+    # ~1.5 km around the point, then ~5 km; a bad point falls back to the
+    # trip's destination as a bias, without a box.
+    assert seen == [
+        ("cafe", 35.039, 135.729, (135.712, 35.025, 135.746, 35.053)),
+        ("cafe", 35.039, 135.729, (135.674, 34.994, 135.784, 35.084)),
+        ("cafe", 35.01, 135.77, None),
+    ]
+    near = model.calls[1][1][-1].content
+    # Closest first, with the distance.
+    assert near.index("Kinkaku-ji") < near.index("Far cafe") and '"km_away": 0.0' in near
