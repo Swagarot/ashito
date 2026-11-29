@@ -14,7 +14,8 @@ describe("chatItems", () => {
     { seq: 6, role: "tool", tool: "add_stop", summary: "Added Kinkaku-ji to day 1", changed: true },
     { seq: 7, role: "tool", tool: "add_stop", summary: null, changed: false, is_error: true },
     { seq: 8, role: "assistant", text: " Done! ", tool_calls: [] },
-    { seq: 9, role: "notice", summary: "Stopped." },
+    { seq: 9, role: "check", summary: "Checked the plan: Day 2 (2026-04-07) has no stops" },
+    { seq: 10, role: "notice", summary: "Stopped." },
   ];
 
   it("shows lookups as their call, writes as their result, and the answers", () => {
@@ -24,6 +25,7 @@ describe("chatItems", () => {
       ["activity", "Checked the weather", false],
       ["activity", "Added Kinkaku-ji to day 1", true],
       ["ai", "Done!", undefined],
+      ["activity", "Checked the plan: Day 2 (2026-04-07) has no stops", false],
       ["notice", "Stopped.", undefined],
     ]);
   });

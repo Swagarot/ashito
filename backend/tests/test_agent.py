@@ -391,21 +391,42 @@ def test_a_long_turn_is_fine_while_it_makes_progress(client, alice, kyoto, model
     assert session["steps"][-1]["text"] == "Done."
 
 
-def test_repeating_the_same_call_is_stopped(client, alice, kyoto, model):
+def test_repeating_the_same_call_gets_a_nudge_and_carries_on(client, alice, kyoto, model):
     model.replies = [model.call("search_places", query="ramen", lat=35.0, lng=135.7) for _ in range(3)]
+    model.replies.append(model.text("Found ramen nearby."))
+    sid = start(client, alice, kyoto["trip"])
+    session = say(client, alice, sid, "ramen")
+    assert session["steps"][-1]["text"] == "Found ramen nearby."
+    [check] = [s for s in session["steps"] if s["role"] == "check"]
+    assert check["summary"] == "Nudged the AI to move on"
+    # The model got it as a user message, with the trip and the request.
+    note = model.calls[-1][1][-1]
+    assert note.role == "user" and "search_places with the same arguments 3 times" in note.content
+    assert '"ramen"' in note.content and "<trip>" in note.content
+
+
+def test_repeating_after_every_nudge_is_stopped(client, alice, kyoto, model):
+    model.replies = [model.call("search_places", query="ramen", lat=35.0, lng=135.7) for _ in range(9)]
     model.replies.append(model.text("never asked for"))
     sid = start(client, alice, kyoto["trip"])
     session = say(client, alice, sid, "ramen")
     assert "kept repeating the same step" in session["steps"][-1]["summary"]
+    assert sum(s["role"] == "check" for s in session["steps"]) == agent.NUDGES
     assert len(model.replies) == 1
+    # A new message from the user starts the count again.
+    model.replies = [model.call("search_places", query="ramen", lat=35.0, lng=135.7) for _ in range(3)]
+    model.replies.append(model.text("ok"))
+    assert say(client, alice, sid, "try again")["steps"][-1]["text"] == "ok"
 
 
-def test_failing_again_and_again_is_stopped(client, alice, kyoto, model):
-    model.replies = [model.call("add_stop", day=9, name=f"Nowhere {i}") for i in range(6)]
+def test_failing_again_and_again_gets_a_nudge_then_stops(client, alice, kyoto, model):
+    model.replies = [model.call("add_stop", day=9, name=f"Nowhere {i}") for i in range(18)]
     model.replies.append(model.text("never asked for"))
     sid = start(client, alice, kyoto["trip"])
     session = say(client, alice, sid, "add stuff")
     assert "too many steps failed in a row" in session["steps"][-1]["summary"]
+    assert any("Your last 6 tool calls failed" in m.content for _, msgs, _ in model.calls for m in msgs
+               if m.role == "user")
 
 
 def test_old_results_are_shortened_for_small_contexts():

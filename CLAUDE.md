@@ -60,6 +60,14 @@ repo's git config); never the personal email.
   `APP_VERSION` (build arg from the workflow: `0.0.1` or `main-<sha7>`) shows
   in the app menu and `/api/health`. The AI panel's "Follow on map" toggle
   (localStorage `ashito.ai.follow`) turns AiCamera off.
+- AI checks (2026-11-29, after gemma4:12b said "Tokyo Dec 12-14" but left
+  day 1 empty, and loops ended the turn): steps with role `check` are user
+  messages to the model (current trip + the user's last request) and an
+  activity line in the chat. `runaway()` now nudges (`NUDGES` = 2 per user
+  message) before stopping; `check_plan()` runs once when the model ends a
+  turn that changed the trip, listing `plan_gaps()` (days without stops,
+  nights without a stay). `AI_PLAN_CHECK` is off in conftest (scripted
+  replies), on in test_agent_checks.py.
 - Backups: the `backup` service (postgres:18.6-alpine, `docker/db-backup.sh`
   mounted read-only) dumps the DB daily at `BACKUP_TIME`, keeps
   `BACKUP_KEEP`, into `DATA_LOCATION/backups/ashito-db-*.dump`, and makes

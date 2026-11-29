@@ -32,6 +32,9 @@ export function chatItems(steps) {
   for (const s of steps) {
     if (s.role === "user") items.push({ key: s.seq, kind: "user", text: s.text ?? "" });
     else if (s.role === "notice") items.push({ key: s.seq, kind: "notice", text: s.summary ?? "" });
+    // The app's automatic messages to the model (agent.py: a nudge when it
+    // repeats itself, the plan check when days are left empty).
+    else if (s.role === "check") items.push({ key: s.seq, kind: "activity", text: s.summary ?? "", done: false });
     else if (s.role === "assistant") {
       for (const [i, call] of (s.tool_calls ?? []).entries()) {
         const label = LOOKUPS.has(call.name) ? lookupLabel(call) : null;

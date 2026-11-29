@@ -281,6 +281,28 @@ def overview(trip):
     return "\n".join(lines)
 
 
+def plan_gaps(trip):
+    """What's visibly missing from a planned trip: days without stops, nights
+    without a stay. The agent shows these to the model when it says it's done
+    (local models sometimes describe a plan they didn't fully write)."""
+    if trip is None:
+        return []
+    days = live_days(trip)
+    gaps = [f"Day {n} ({day.date or 'no date'}) has no stops"
+            for n, day in enumerate(days, 1) if not live_stops(day)]
+    stays = [s for s in live(trip.lodgings) if s.check_in and s.check_out]
+    dated = [d.date for d in days if d.date]
+    if len(dated) > 1:
+        # Every night but the last day's (the trip ends then).
+        nights = [d for d in sorted(set(dated))[:-1]
+                  if not any(s.check_in <= d < s.check_out for s in stays)]
+        if nights and not stays:
+            gaps.append("there are no stays yet (add one per base city with add_stay)")
+        elif nights:
+            gaps.append("no stay covers the night of " + ", ".join(str(d) for d in nights))
+    return gaps
+
+
 def coords_of(lat, lng):
     return f" @{lat:.4f},{lng:.4f}" if lat is not None and lng is not None else ""
 

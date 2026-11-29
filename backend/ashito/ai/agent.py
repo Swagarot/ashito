@@ -27,7 +27,7 @@ from sqlalchemy import func, select
 from ..extensions import db
 from ..models import AiSession, AiStep, Trip
 from .base import REFUSAL, MAX_TOKENS, TOOL_CALLS, Message, ProviderError, ToolCall
-from .tools import Context, NeedsConfirmation, overview, run_tool, tools_for
+from .tools import Context, NeedsConfirmation, overview, plan_gaps, run_tool, tools_for
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +38,7 @@ MAX_MODEL_CALLS = 80
 REPEATS = 3          # the same call (same tool, same arguments) this often in one turn = a loop
 REPEATS_READ = 5     # get_trip may legitimately be asked again after changes
 ERRORS_IN_A_ROW = 6  # failed tool calls in a row = it's stuck
+NUDGES = 2           # times a stuck model is told to move on (per user message) before the turn stops
 # Ollama / OpenAI-compatible: tool results kept in full (older ones are shortened).
 KEEP_FULL_RESULTS = 8
 RETRY_DELAYS = (2, 8)  # seconds before retrying a retryable provider error
@@ -196,7 +197,8 @@ def current_turn(messages):
 
 
 def runaway(messages):
-    """Why the model looks stuck in this turn (a notice for the chat), or None."""
+    """Why the model looks stuck since the last user (or check) message, as
+    (notice for the chat, note for the model), or None."""
     turn = current_turn(messages)
     calls = Counter(
         (c.name, json.dumps(c.arguments, sort_keys=True))
@@ -204,7 +206,10 @@ def runaway(messages):
     )
     for (name, _), count in calls.items():
         if count >= (REPEATS_READ if name == "get_trip" else REPEATS):
-            return "Stopped: the AI kept repeating the same step. Try rephrasing, or say “continue”."
+            return ("Stopped: the AI kept repeating the same step. Try rephrasing, or say “continue”.",
+                    f"You called {name} with the same arguments {count} times; the result won't change. "
+                    "Use what you already have (or try different arguments once), then go on with the next "
+                    "part of the plan.")
     errors = 0
     for m in reversed(turn):
         if m.role != "tool":
@@ -213,8 +218,72 @@ def runaway(messages):
             break
         errors += 1
     if errors >= ERRORS_IN_A_ROW:
-        return "Stopped: too many steps failed in a row. Try rephrasing, or say “continue”."
+        return ("Stopped: too many steps failed in a row. Try rephrasing, or say “continue”.",
+                f"Your last {errors} tool calls failed. Read their errors, fix the arguments or skip that item, "
+                "and go on with the rest of the plan.")
     return None
+
+
+# --- Checks: automatic messages that keep the model going ---------------------------------
+#
+# Saved as steps with role "check": to the model they're user messages (with
+# the current trip attached), in the chat a short line. Without them a stuck
+# local model stops the turn, and one that only described part of its plan
+# would leave days empty while saying they're done.
+
+CHECK_INTRO = "(Automatic message from the app, not from the user.)"
+
+
+def since_user(session):
+    """This turn's steps: everything after the user's last message."""
+    mine = AiStep.session_id == session.id
+    last = db.session.scalar(select(func.max(AiStep.seq)).where(mine, AiStep.role == "user")) or 0
+    return db.session.scalars(select(AiStep).where(mine, AiStep.seq > last).order_by(AiStep.seq)).all()
+
+
+def last_request(session):
+    return db.session.scalar(select(AiStep.summary).where(AiStep.session_id == session.id, AiStep.role == "user")
+                             .order_by(AiStep.seq.desc()).limit(1)) or ""
+
+
+def add_check(session, text, summary):
+    # The user's request goes along: with a small context, the check may be
+    # all that's left of this turn.
+    asked = last_request(session)
+    request = f'\nThe user asked: "{asked[:300]}"' if asked else ""
+    add_step(session, "check", user_message(session, f"{CHECK_INTRO}{request}\n{text}"), summary=summary)
+
+
+def nudge(session, note):
+    """The model is stuck: tell it to move on, at most NUDGES times a turn.
+    False = it's had its chances; stop the turn."""
+    if sum(s.role == "check" and s.summary.startswith("Nudged") for s in since_user(session)) >= NUDGES:
+        return False
+    add_check(session, note, "Nudged the AI to move on")
+    return True
+
+
+def check_plan(session):
+    """The model says it's done: if it changed the trip this turn and days or
+    nights are still empty, show it what's missing, once per turn. True =
+    the model gets another go."""
+    if not current_app.config.get("AI_PLAN_CHECK", True):  # off in most tests (scripted replies)
+        return False
+    steps = since_user(session)
+    if not any(s.role == "tool" and s.changed for s in steps):
+        return False
+    if any(s.role == "check" and s.summary.startswith("Checked") for s in steps):
+        return False
+    gaps = plan_gaps(db.session.get(Trip, session.trip_id) if session.trip_id else None)
+    if not gaps:
+        return False
+    add_check(session, "Before you finish: the trip (above) doesn't have everything yet:\n"
+              + "\n".join(f"- {g}" for g in gaps)
+              + "\nAdd what you meant to plan with your tools now, then reply again in a few sentences. "
+                "If something is empty on purpose (the user asked about other days only, a free day), "
+                "leave it and say so.",
+              "Checked the plan: " + "; ".join(gaps))
+    return True
 
 
 TRIP_BLOCK = re.compile(r"<trip>.*?</trip>", re.S)
@@ -315,8 +384,8 @@ def turn(session, approve=None):
         if cancelled(session):
             return finish(session, "idle", notice="Stopped.")
         stuck = runaway(history(session))
-        if stuck:
-            return finish(session, "idle", notice=stuck)
+        if stuck and not nudge(session, stuck[1]):
+            return finish(session, "idle", notice=stuck[0])
         reply = chat(provider, session)
         if overflowed(reply):
             # The context filled up mid-answer (Ollama then just stops). Try
@@ -334,6 +403,8 @@ def turn(session, approve=None):
             if reply.usage.get("near_context_limit"):
                 return finish(session, "idle", notice="The conversation is nearly too long for the model; "
                                                       "it may forget the start. Consider a new chat.")
+            if check_plan(session):
+                continue
             return finish(session, "idle")
         if not process(session, reply.message.tool_calls):
             return

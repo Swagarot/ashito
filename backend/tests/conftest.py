@@ -27,6 +27,9 @@ def app():
         "ALLOW_REGISTRATION": True,
         # AI jobs run inside the request, so a test sees the finished turn.
         "AI_RUN_INLINE": True,
+        # The end-of-turn plan check adds a model call most scripted tests
+        # don't expect (test_agent_checks.py turns it on).
+        "AI_PLAN_CHECK": False,
     })
     with app.app_context():
         db.create_all()
