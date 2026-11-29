@@ -2,7 +2,7 @@
 # Back up Ashito: the database and the data folder (photos, secret key) into
 # one file, ashito-backup-<UTC time>.tar. Safe while the app is running.
 #
-#   scripts/backup.sh                    # into ./backups
+#   scripts/backup.sh                    # into DATA_LOCATION/backups (else ./backups)
 #   scripts/backup.sh /mnt/nas/ashito    # into another folder
 #   scripts/backup.sh --keep 14          # and delete all but the newest 14
 #
@@ -28,7 +28,19 @@ if [ -n "$keep" ] && ! [ "$keep" -gt 0 ] 2>/dev/null; then
 fi
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-out_dir="${out_dir:-$repo/backups}"
+if [ -z "$out_dir" ]; then
+  # Next to the rest of the data when .env sets DATA_LOCATION (a relative
+  # path there is relative to this repo, as docker compose reads it).
+  data="${DATA_LOCATION:-}"
+  if [ -z "$data" ] && [ -f "$repo/.env" ]; then
+    data="$(sed -n 's/^[[:space:]]*DATA_LOCATION[[:space:]]*=[[:space:]]*//p' "$repo/.env" | tail -n 1 | tr -d "\r\"'")"
+  fi
+  case "$data" in
+    "") out_dir="$repo/backups" ;;
+    /* | [A-Za-z]:[/\\]*) out_dir="$data/backups" ;;
+    *) out_dir="$repo/$data/backups" ;;
+  esac
+fi
 mkdir -p "$out_dir"
 out_dir="$(cd "$out_dir" && pwd)"
 cd "$repo"

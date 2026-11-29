@@ -6,7 +6,7 @@
 #   scripts/restore.sh FILE --yes                     # don't ask
 #   scripts/restore.sh FILE --skip-safety-backup      # don't back up the current state first
 #
-# Before replacing anything it backs up the current state into ./backups, so
+# Before replacing anything it backs up the current state (where backup.sh puts it), so
 # a wrong restore can be undone. A backup from an older version is fine: the
 # server upgrades the database when it starts.
 set -euo pipefail

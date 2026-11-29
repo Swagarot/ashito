@@ -25,19 +25,31 @@ What you get:
 | Container | What it does |
 |---|---|
 | `ashito_server` | Serves the app and the API on port 8080, runs database migrations on start |
-| `ashito_postgres` | PostgreSQL 18; data in `DB_DATA_LOCATION` |
+| `ashito_postgres` | PostgreSQL 18; data in `DATA_LOCATION/postgres` |
 
 ## Data and backups
 
-| Setting in `.env` | Holds |
+All data lives in one folder, `DATA_LOCATION` in `.env` (`./data` in
+`example.env`). Point it at an absolute path to keep data apart from the app,
+e.g. `/srv/ashito` or a mounted disk:
+
+| Under `DATA_LOCATION` | Holds |
 |---|---|
-| `UPLOAD_LOCATION` (default `./library`) | Photos (`photos/<id>/full.jpg`, `thumb.jpg`) and the generated `secret_key` |
-| `DB_DATA_LOCATION` (default `./postgres`) | The database files |
+| `library/` | Photos (`photos/<id>/full.jpg`, `thumb.jpg`) and the generated `secret_key` |
+| `postgres/` | The database files (keep them on a local disk, not a network share) |
+| `backups/` | What `scripts/backup.sh` writes |
+
+To put photos or the database somewhere else, set `UPLOAD_LOCATION` or
+`DB_DATA_LOCATION`; each overrides its part. With none of the three set, data
+goes to `./library` and `./postgres` (how older installs were set up).
+
+Moving existing data: stop the app (`docker compose down`), move `library/`
+and `postgres/` into the new folder, set `DATA_LOCATION`, start again.
 
 ### Backups
 
 ```sh
-scripts/backup.sh                     # writes backups/ashito-backup-<UTC time>.tar
+scripts/backup.sh                     # writes DATA_LOCATION/backups/ashito-backup-<UTC time>.tar
 scripts/backup.sh /mnt/nas/ashito --keep 14   # another folder, keep the newest 14
 ```
 

@@ -36,7 +36,8 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       # Photos and the generated secret key.
-      - ${UPLOAD_LOCATION:-./library}:/data
+      # (DATA_LOCATION: one folder for all data; see example.env.)
+      - ${UPLOAD_LOCATION:-${DATA_LOCATION:-.}/library}:/data
     ports:
       - "${PORT:-8080}:8080"
     depends_on:
@@ -53,7 +54,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
       # Postgres 18 keeps its data under /var/lib/postgresql/18/...
-      - ${DB_DATA_LOCATION:-./postgres}:/var/lib/postgresql
+      - ${DB_DATA_LOCATION:-${DATA_LOCATION:-.}/postgres}:/var/lib/postgresql
     healthcheck:
       # Over TCP: on first start, Postgres's temporary setup server answers
       # on the unix socket only, so a socket check would pass too early.

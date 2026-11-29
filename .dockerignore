@@ -3,6 +3,7 @@
 library
 postgres
 backups
+data
 **/node_modules
 **/dist
 **/__pycache__

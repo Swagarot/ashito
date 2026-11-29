@@ -41,8 +41,12 @@ repo's git config); never the personal email.
   `TRUST_CF_CONNECTING_IP` (default off). The cluster version trusted one hop
   and CF-Connecting-IP always; the tests set both on (conftest).
 - Compose: `server` + `database` (postgres:18.6-alpine, TCP `pg_isready`
-  health check), settings in `.env` (template `example.env`), data in
-  `UPLOAD_LOCATION` and `DB_DATA_LOCATION` bind mounts.
+  health check), settings in `.env` (template `example.env`). Data:
+  `DATA_LOCATION` (added 2026-11-29 for Roye's move to an LXC) holds
+  `library/`, `postgres/` and `backups/`; `UPLOAD_LOCATION` /
+  `DB_DATA_LOCATION` override their part (nested compose defaults); none set
+  = the old `./library` and `./postgres`. backup.sh reads DATA_LOCATION from
+  the environment or `.env` for its default folder.
 
 Verified 2026-11-26 on Docker Desktop: build, first start on empty folders
 (chown, key generated, all migrations, healthy), register / trip / photo
