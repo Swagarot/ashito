@@ -182,4 +182,12 @@ frontend 66 + lint. Re-verified the same way after the rename on 2026-11-27
    revision; `--keep N`; restore asks, takes a safety backup first, then
    `dropdb`/`createdb` + `pg_restore` and a one-off container for `/data`).
    Tested round trip, retention, cancel, bad file; shellcheck clean.
-5. Open ideas: a published image (registry + CI).
+5. **Published images (2026-11-29, prepared, not yet pushed):**
+   `.github/workflows/images.yml` builds `ghcr.io/swagarot/ashito-server`
+   and `ashito-backup` (amd64 + arm64; frontend stage on $BUILDPLATFORM)
+   on pushes to main (`latest`, `sha-*`) and `v*` tags (semver). Compose
+   pulls them (`ASHITO_VERSION`, default latest) and reads `.env` with
+   `env_file`, keeping only the DB wiring, volumes and port; in the repo
+   `docker-compose.override.yml` (auto-loaded) adds `build:`. A server needs
+   only docker-compose.yml + .env (tested from an empty folder). GHCR
+   packages may need to be set public after the first publish.

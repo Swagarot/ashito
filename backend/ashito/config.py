@@ -59,7 +59,7 @@ class Config:
 
     # What sits in front of the server (see create_app and extensions.client_ip).
     # Defaults: nothing, the browser connects directly.
-    TRUSTED_PROXIES = int(os.environ.get("TRUSTED_PROXIES", "0"))
+    TRUSTED_PROXIES = env_int("TRUSTED_PROXIES", 0)
     TRUST_CF_CONNECTING_IP = os.environ.get("TRUST_CF_CONNECTING_IP", "").lower() in ("1", "true", "yes")
 
     # The AI provider (see ai/__init__.py). Off unless AI_PROVIDER is set.

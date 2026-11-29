@@ -1,0 +1,11 @@
+# Only in the repo: docker compose loads this file automatically next to
+# docker-compose.yml, so the images are built from this code instead of
+# pulled. After changing code: docker compose up -d --build
+# (A server set up without the repo has no override and pulls the images.)
+services:
+  server:
+    build: .
+  backup:
+    build:
+      context: .
+      dockerfile: docker/backup.Dockerfile

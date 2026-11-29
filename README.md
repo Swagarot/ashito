@@ -10,15 +10,29 @@ image) and PostgreSQL.
 
 ## Install
 
-Needs Docker with the Compose plugin.
+Needs Docker with the Compose plugin. No need to clone the repo: the images
+are published on GitHub's registry, so two files are enough.
 
 ```sh
-git clone https://github.com/Swagarot/ashito.git && cd ashito
-cp example.env .env        # then set DB_PASSWORD (any long random string)
-docker compose up -d       # builds the image the first time
+mkdir ashito && cd ashito
+curl -LO https://raw.githubusercontent.com/Swagarot/ashito/main/docker-compose.yml
+curl -L -o .env https://raw.githubusercontent.com/Swagarot/ashito/main/example.env
+nano .env                  # set DB_PASSWORD (any long random string) and DATA_LOCATION
+docker compose up -d
 ```
 
-Open http://localhost:8080 and register the first account.
+Open http://localhost:8080 and register the first account. Every setting is in
+`.env` (see the comments there); `docker-compose.yml` doesn't need editing.
+
+The backup and restore scripts (below) are optional. To use them, put them in
+a `scripts` folder next to `docker-compose.yml`:
+
+```sh
+mkdir scripts && cd scripts
+curl -LO https://raw.githubusercontent.com/Swagarot/ashito/main/scripts/backup.sh
+curl -LO https://raw.githubusercontent.com/Swagarot/ashito/main/scripts/restore.sh
+chmod +x *.sh && cd ..
+```
 
 What you get:
 
@@ -135,12 +149,13 @@ a reverse proxy with a certificate, or a tunnel, to use it from your phone.
 ## Update
 
 ```sh
-scripts/backup.sh
-git pull
-docker compose up -d --build
+docker compose pull        # the newest images (or the version in ASHITO_VERSION)
+docker compose up -d
 ```
 
-Migrations run automatically on start.
+Migrations run automatically on start, and there's a fresh database dump from
+the night before. `ASHITO_VERSION` in `.env` pins a version (e.g. `1.2`):
+`latest` follows every change on main.
 
 ## Development
 
@@ -150,7 +165,10 @@ Migrations run automatically on start.
 | `frontend/` | React (Vite) PWA ([frontend/README.md](frontend/README.md)) |
 | `Dockerfile` | Builds the frontend, then the Python image that serves it and the API |
 | `docker/entrypoint.sh` | Startup: data folder ownership, secret key, migrations, server |
-| `docker-compose.yml`, `example.env` | The self-hosted stack |
+| `docker-compose.yml`, `example.env` | The self-hosted stack (pulls the published images) |
+| `docker-compose.override.yml` | Loaded automatically in the repo: builds the images from the code instead (`docker compose up -d --build`) |
+| `docker/backup.Dockerfile`, `docker/db-backup.sh` | The nightly database backup image |
+| `.github/workflows/images.yml` | Builds both images (amd64 + arm64) and publishes them to `ghcr.io/swagarot` |
 | `scripts/` | `backup.sh` and `restore.sh` |
 
 ```sh

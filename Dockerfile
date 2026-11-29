@@ -3,7 +3,9 @@
 # Build: docker compose build   (or: docker build -t ashito .)
 
 # ---- Stage 1: build the frontend (plain HTML/CSS/JS in /src/dist) ----
-FROM node:24-alpine AS frontend
+# The frontend is plain files: build it on the build machine's own platform
+# (fast) even when the image is for another one (arm64 under emulation).
+FROM --platform=$BUILDPLATFORM node:24-alpine AS frontend
 WORKDIR /src
 # Dependencies first: this layer is only rebuilt when the lockfile changes.
 COPY frontend/package.json frontend/package-lock.json ./
