@@ -5,6 +5,13 @@ set -eu
 
 DATA_DIR="${DATA_DIR:-/data}"
 
+# example.env's placeholder: everyone who has read it knows this password.
+if [ "${POSTGRES_PASSWORD:-}" = "change-me" ]; then
+  echo "DB_PASSWORD in .env is still 'change-me'. Set your own (any long random string)." >&2
+  echo "A new install needs nothing else; for an existing database see README, Security." >&2
+  exit 1
+fi
+
 # Started as root (the default): make sure the app's user owns the data
 # folder, then restart this script as that user. A host folder bind-mounted
 # by Docker is created owned by root, which the app couldn't write to.

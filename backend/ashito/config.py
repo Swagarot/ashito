@@ -32,6 +32,13 @@ def env_int(name, default):
         raise RuntimeError(f"{name} must be a whole number (got {value!r})")
 
 
+def env_bool(name, default=False):
+    value = os.environ.get(name, "").strip().lower()
+    if not value:
+        return default
+    return value in ("1", "true", "yes", "on")
+
+
 class Config:
     SQLALCHEMY_DATABASE_URI = database_url()
     # Check a pooled connection with a cheap round trip before using it, so a
@@ -60,7 +67,12 @@ class Config:
     # What sits in front of the server (see create_app and extensions.client_ip).
     # Defaults: nothing, the browser connects directly.
     TRUSTED_PROXIES = env_int("TRUSTED_PROXIES", 0)
-    TRUST_CF_CONNECTING_IP = os.environ.get("TRUST_CF_CONNECTING_IP", "").lower() in ("1", "true", "yes")
+    TRUST_CF_CONNECTING_IP = env_bool("TRUST_CF_CONNECTING_IP")
+
+    # Who can create an account. Off (the default): only the very first
+    # account (the server's owner), and people opening a trip invite link.
+    # On: anyone who can reach the site.
+    ALLOW_REGISTRATION = env_bool("ALLOW_REGISTRATION")
 
     # The AI provider (see ai/__init__.py). Off unless AI_PROVIDER is set.
     AI_PROVIDER = os.environ.get("AI_PROVIDER", "")

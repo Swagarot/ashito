@@ -21,8 +21,10 @@ nano .env                  # set DB_PASSWORD (any long random string) and DATA_L
 docker compose up -d
 ```
 
-Open http://localhost:8080 and register the first account. Every setting is in
-`.env` (see the comments there); `docker-compose.yml` doesn't need editing.
+Open http://localhost:8080 and create the first account: that's you. After
+it, sign-up is closed: others get an account through a trip invite link you
+send them (or set `ALLOW_REGISTRATION=true`). Every setting is in `.env` (see
+the comments there); `docker-compose.yml` doesn't need editing.
 
 The backup and restore scripts (below) are optional. To use them, put them in
 a `scripts` folder next to `docker-compose.yml`:
@@ -66,7 +68,10 @@ and `postgres/` into the new folder, set `DATA_LOCATION`, start again.
 **Automatic:** the `ashito_backup` container dumps the database every day at
 `BACKUP_TIME` (default 03:00, in `TZ`) and keeps the newest `BACKUP_KEEP`
 (default 14) as `DATA_LOCATION/backups/ashito-db-<time>.dump`. When it starts
-and the newest dump is more than a day old, it makes one right away. One now:
+and the newest dump is more than a day old, it makes one right away. The dumps
+belong to the owner of the `backups` folder (create it yourself to own them;
+if Docker creates it, it's given to the container's `postgres` user, uid 70).
+One now:
 
 ```sh
 docker compose exec backup db-backup now
@@ -115,6 +120,10 @@ Don't copy the raw `postgres` folder while the database is running.
 All in `.env` (see `example.env` for every option):
 
 - `PORT`: the port the app is served on (default 8080).
+- `BIND_ADDRESS`: only listen on this address, e.g. `127.0.0.1` when a reverse
+  proxy on the same machine is the only way in. Unset: all addresses.
+- `ALLOW_REGISTRATION`: `true` lets anyone who reaches the site create an
+  account. Default: only the first account, then trip invite links.
 - `ORS_API_KEY`: real routes and travel times between stops
   ([openrouteservice.org](https://openrouteservice.org), free). Without it,
   stops are joined by straight lines.
@@ -125,10 +134,10 @@ All in `.env` (see `example.env` for every option):
   the app is reached directly.
 - `TRUST_CF_CONNECTING_IP`: `true` only behind a Cloudflare Tunnel.
 
-### AI (optional, in progress)
+### AI (optional)
 
-An AI trip-planning assistant is being built. So far the server can connect
-to a model; there's no chat in the app yet. Set `AI_PROVIDER` and friends in
+An AI assistant plans trips with you in a chat and writes them straight into
+the trip (one click undoes it). Set `AI_PROVIDER` and friends in
 `.env` (examples there) to use **Ollama**, anything **OpenAI-compatible** (LM
 Studio, vLLM, OpenRouter...) or **Anthropic**, then check that the model can
 call tools:
@@ -145,6 +154,29 @@ conversation outgrows it.
 
 Offline use and installing the app need HTTPS (or `localhost`): put it behind
 a reverse proxy with a certificate, or a tunnel, to use it from your phone.
+
+## Security
+
+- **Users:** the app runs as its own user (uid 10001), the backups as the
+  folder's owner (or `postgres`), the database as `postgres`. Root is used
+  only at start, to give the data folder to that user.
+- **Containers:** `no-new-privileges` everywhere; the app and the backup
+  container drop all Linux capabilities except the three needed to switch
+  user, and their files are read-only (only the data folder and `/tmp` are
+  writable). The database port isn't published.
+- **Sign-up** is closed after the first account (see `ALLOW_REGISTRATION`);
+  logins are rate-limited per IP.
+- **Put HTTPS in front** when it's reachable beyond your own network (Caddy,
+  nginx, a Cloudflare Tunnel, Tailscale): logins and photo links travel in the
+  requests. Set `TRUSTED_PROXIES=1` behind a proxy and consider
+  `BIND_ADDRESS=127.0.0.1`.
+- **DB password:** the app refuses to start with `example.env`'s
+  `change-me`. To change the password of an existing database, set it there
+  first, then in `.env`, then `docker compose up -d`:
+
+  ```sh
+  docker compose exec database psql -U ashito -c "ALTER USER ashito PASSWORD 'the-new-one'"
+  ```
 
 ## Update
 

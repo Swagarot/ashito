@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router";
+import { api } from "../api.js";
 import { useAuth } from "../auth/context.js";
 import { ErrorMessage } from "../components/common.jsx";
 
@@ -11,19 +12,32 @@ export default function LoginPage() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const from = useLocation().state?.from;
+  // Came from a trip invite link: that link also lets you sign up when the
+  // server's sign-up is closed (ALLOW_REGISTRATION).
+  const invite = from?.match(/^\/join\/([^/]+)$/)?.[1];
+  // null = still asking (or offline): show the tab, the server decides.
+  const [signupOpen, setSignupOpen] = useState(null);
+
+  useEffect(() => {
+    api("/auth/signup")
+      .then((res) => setSignupOpen(res.open))
+      .catch(() => {});
+  }, []);
 
   // Already logged in (or just succeeded): back to where you were going (an
   // invite link), else the trip list.
   if (user) return <Navigate to={from ?? "/"} replace />;
 
-  const isRegister = mode === "register";
+  const canRegister = signupOpen !== false || Boolean(invite);
+  const isRegister = mode === "register" && canRegister;
 
   async function submit(e) {
     e.preventDefault();
     setError(null);
     setBusy(true);
     try {
-      await (isRegister ? register : login)(email.trim(), password);
+      if (isRegister) await register(email.trim(), password, invite);
+      else await login(email.trim(), password);
     } catch (err) {
       setError(err);
     } finally {
@@ -40,14 +54,18 @@ export default function LoginPage() {
       <p className="muted">Plan trips day by day.</p>
 
       <div className="card auth-card">
-        <div className="tabs" role="tablist">
-          <button role="tab" aria-selected={!isRegister} onClick={() => setMode("login")}>
-            Log in
-          </button>
-          <button role="tab" aria-selected={isRegister} onClick={() => setMode("register")}>
-            Create account
-          </button>
-        </div>
+        {canRegister ? (
+          <div className="tabs" role="tablist">
+            <button role="tab" aria-selected={!isRegister} onClick={() => setMode("login")}>
+              Log in
+            </button>
+            <button role="tab" aria-selected={isRegister} onClick={() => setMode("register")}>
+              Create account
+            </button>
+          </div>
+        ) : (
+          <p className="hint">New here? Ask the server's owner for a trip invite link to create an account.</p>
+        )}
 
         <form className="form" onSubmit={submit}>
           <label>

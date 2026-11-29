@@ -21,13 +21,13 @@ import datetime as dt
 import re
 import uuid
 
-from flask import Blueprint, jsonify
+from flask import Blueprint, current_app, jsonify
 from flask_jwt_extended import create_access_token, get_jti, get_jwt, get_jwt_identity, jwt_required
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .extensions import db, jwt, limiter
 from .models import AuthSession, User, utcnow
-from .validation import Text, ValidationError, load
+from .validation import Text, ValidationError, json_body, load
 
 bp = Blueprint("auth", __name__, url_prefix="/auth")
 
@@ -118,11 +118,34 @@ def read_credentials():
     return email, data["password"]
 
 
+def signup_open():
+    """Anyone may sign up: ALLOW_REGISTRATION is on, or there's no account
+    yet (the first one is the server's owner)."""
+    if current_app.config.get("ALLOW_REGISTRATION"):
+        return True
+    return db.session.scalar(db.select(User.id).limit(1)) is None
+
+
+@bp.get("/signup")
+def signup_info():
+    """For the login page: show "Create account" to everyone, or only on an
+    invite link."""
+    return jsonify({"open": signup_open()})
+
+
 @bp.post("/register")
 # Per client IP. Sign-up is rarer than login, so the limit is tighter.
 @limiter.limit("10 per hour")
 def register():
     email, password = read_credentials()
+    if not signup_open():
+        # Closed sign-up: only with a valid trip invite (the person who shared
+        # the trip vouches for them). Joining is still a separate step.
+        invite = json_body().get("invite")
+        if not isinstance(invite, str) or not invite:
+            return jsonify({"error": "Sign-up is closed on this server. Ask its owner for an invite link."}), 403
+        from .sharing import read_invite  # sharing imports this module
+        read_invite(invite)  # 404 if the link is broken or expired
     if len(password) < 8:
         raise ValidationError("password must be at least 8 characters")
     if db.session.scalar(db.select(User).filter_by(email=email)):

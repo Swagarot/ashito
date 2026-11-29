@@ -47,6 +47,15 @@ repo's git config); never the personal email.
   `DB_DATA_LOCATION` override their part (nested compose defaults); none set
   = the old `./library` and `./postgres`. backup.sh reads DATA_LOCATION from
   the environment or `.env` for its default folder.
+- Security (2026-11-29, before hosting on the LXC): `ALLOW_REGISTRATION`
+  (default off: the first account, then only sign-up with a valid trip
+  invite token, `GET /auth/signup` tells the login page); the entrypoint
+  refuses `POSTGRES_PASSWORD=change-me`; compose has `no-new-privileges` on
+  all three, `cap_drop: ALL` + CHOWN/SETUID/SETGID and `read_only` (tmpfs
+  `/tmp`) on server and backup; gunicorn `--no-control-socket` (it wanted
+  `$HOME/.gunicorn`); the backup runs via `gosu` as the backups folder's
+  owner (root-owned folder: `postgres`, uid 70), so host users own their
+  dumps; `BIND_ADDRESS` optional.
 - Backups: the `backup` service (postgres:18.6-alpine, `docker/db-backup.sh`
   mounted read-only) dumps the DB daily at `BACKUP_TIME`, keeps
   `BACKUP_KEEP`, into `DATA_LOCATION/backups/ashito-db-*.dump`, and makes

@@ -44,5 +44,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
 
 ENTRYPOINT ["entrypoint.sh"]
 # One worker on purpose: rate-limit counters and metrics live in process
-# memory. Threads handle concurrent requests.
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "1", "--threads", "4", "--access-logfile", "-", "wsgi:app"]
+# memory. Threads handle concurrent requests. No control socket: unused, and
+# the container's files are read-only (compose: read_only).
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "1", "--threads", "4", "--no-control-socket", "--access-logfile", "-", "wsgi:app"]

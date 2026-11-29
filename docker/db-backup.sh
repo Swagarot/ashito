@@ -14,6 +14,21 @@
 set -eu
 
 BACKUP_DIR=/backups
+
+# Started as root (the default): run as the backups folder's owner, so the
+# dumps belong to you on the host (you can copy, prune and restore them
+# without sudo). A folder Docker created is root's: then it's given to the
+# postgres user. Also when run by hand: docker compose exec backup db-backup now
+if [ "$(id -u)" = "0" ]; then
+  if [ "$(stat -c %u "$BACKUP_DIR")" = "0" ]; then
+    chown postgres:postgres "$BACKUP_DIR"
+  fi
+  owner="$(stat -c %u:%g "$BACKUP_DIR")"
+  # Dumps from before (written as root): give them to the same owner.
+  find "$BACKUP_DIR" -maxdepth 1 -name 'ashito-db-*.dump' ! -user "${owner%:*}" -exec chown "$owner" {} +
+  exec gosu "$owner" "$0" "$@"
+fi
+
 TIME="${BACKUP_TIME:-03:00}"
 KEEP="${BACKUP_KEEP:-14}"
 

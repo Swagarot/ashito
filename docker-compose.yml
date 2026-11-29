@@ -25,7 +25,16 @@ services:
       # Photos and the generated secret key.
       - ${UPLOAD_LOCATION:-${DATA_LOCATION:-.}/library}:/data
     ports:
-      - "${PORT:-8080}:8080"
+      # BIND_ADDRESS (e.g. 127.0.0.1) limits it to one address; unset = all.
+      - "${BIND_ADDRESS:+${BIND_ADDRESS}:}${PORT:-8080}:8080"
+    # Hardening: the app runs as its own user (uid 10001). Root at startup
+    # may only fix the data folder's owner and switch to that user; nothing
+    # can gain privileges later, and the image's files can't be changed.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]
+    read_only: true
+    tmpfs: [/tmp]
     depends_on:
       database:
         condition: service_healthy
@@ -47,6 +56,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       retries: 30
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
   # Nightly database dumps into DATA_LOCATION/backups (BACKUP_TIME, BACKUP_KEEP).
@@ -61,6 +71,11 @@ services:
       PGPASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
       - ${DATA_LOCATION:-.}/backups:/backups
+    # Runs as the postgres user after fixing the folder's owner (db-backup.sh).
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]
+    read_only: true
     depends_on:
       database:
         condition: service_healthy

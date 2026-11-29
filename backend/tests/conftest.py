@@ -23,6 +23,8 @@ def app():
         # as if behind one reverse proxy / Cloudflare Tunnel.
         "TRUSTED_PROXIES": 1,
         "TRUST_CF_CONNECTING_IP": True,
+        # Most tests sign up many users (test_registration.py turns it off).
+        "ALLOW_REGISTRATION": True,
         # AI jobs run inside the request, so a test sees the finished turn.
         "AI_RUN_INLINE": True,
     })

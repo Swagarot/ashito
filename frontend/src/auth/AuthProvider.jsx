@@ -69,8 +69,9 @@ export default function AuthProvider({ children }) {
   }, [userId]);
 
   // register and login answer the same way: a token plus the user.
-  const signIn = useCallback(async (endpoint, email, password) => {
-    const data = await api(endpoint, { method: "POST", body: { email, password } });
+  // extra: e.g. { invite } when signing up through a trip invite link.
+  const signIn = useCallback(async (endpoint, email, password, extra = {}) => {
+    const data = await api(endpoint, { method: "POST", body: { email, password, ...extra } });
     setToken(data.access_token);
     saveUser(data.user);
     setUser(data.user);
@@ -95,7 +96,8 @@ export default function AuthProvider({ children }) {
     () => ({
       user,
       login: (email, password) => signIn("/auth/login", email, password),
-      register: (email, password) => signIn("/auth/register", email, password),
+      register: (email, password, invite) =>
+        signIn("/auth/register", email, password, invite ? { invite } : {}),
       logout,
       logoutEverywhere: () => logout({ everywhere: true }),
     }),
