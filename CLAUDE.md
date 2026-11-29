@@ -47,6 +47,13 @@ repo's git config); never the personal email.
   `DB_DATA_LOCATION` override their part (nested compose defaults); none set
   = the old `./library` and `./postgres`. backup.sh reads DATA_LOCATION from
   the environment or `.env` for its default folder.
+- Backups: the `backup` service (postgres:18.6-alpine, `docker/db-backup.sh`
+  mounted read-only) dumps the DB daily at `BACKUP_TIME`, keeps
+  `BACKUP_KEEP`, into `DATA_LOCATION/backups/ashito-db-*.dump`, and makes
+  one on start if the newest is over a day old. DB only (photos: disk/LXC
+  backups or `scripts/backup.sh`). `restore.sh` takes either file (a
+  `.dump` restores the DB only). Tested 2026-11-29: startup dump, manual
+  `db-backup now`, keep/prune, the scheduled run, db-only restore.
 
 Verified 2026-11-26 on Docker Desktop: build, first start on empty folders
 (chown, key generated, all migrations, healthy), register / trip / photo
