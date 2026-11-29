@@ -26,6 +26,7 @@ What you get:
 |---|---|
 | `ashito_server` | Serves the app and the API on port 8080, runs database migrations on start |
 | `ashito_postgres` | PostgreSQL 18; data in `DATA_LOCATION/postgres` |
+| `ashito_backup` | Dumps the database every night into `DATA_LOCATION/backups` |
 
 ## Data and backups
 
@@ -48,6 +49,21 @@ and `postgres/` into the new folder, set `DATA_LOCATION`, start again.
 
 ### Backups
 
+**Automatic:** the `ashito_backup` container dumps the database every day at
+`BACKUP_TIME` (default 03:00, in `TZ`) and keeps the newest `BACKUP_KEEP`
+(default 14) as `DATA_LOCATION/backups/ashito-db-<time>.dump`. When it starts
+and the newest dump is more than a day old, it makes one right away. One now:
+
+```sh
+docker compose exec backup db-backup now
+```
+
+These hold the database only. Photos never change once uploaded, so copying
+them every night would only fill the disk: back up `DATA_LOCATION/library`
+with your usual disk or LXC/VM backups, or take a full backup:
+
+**Full backup** (database, photos and secret key in one file):
+
 ```sh
 scripts/backup.sh                     # writes DATA_LOCATION/backups/ashito-backup-<UTC time>.tar
 scripts/backup.sh /mnt/nas/ashito --keep 14   # another folder, keep the newest 14
@@ -68,7 +84,8 @@ Keep a copy somewhere other than this machine.
 ### Restore
 
 ```sh
-scripts/restore.sh backups/ashito-backup-20261127-030000.tar
+scripts/restore.sh backups/ashito-backup-20261127-030000.tar   # everything
+scripts/restore.sh backups/ashito-db-20261129-030000.dump      # the database only; photos stay
 ```
 
 This replaces all current data with the backup. It asks first, and saves the

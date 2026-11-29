@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Restore Ashito from a file made by scripts/backup.sh. This REPLACES the
-# current database and data folder (photos, secret key).
+# Restore Ashito from a backup. This REPLACES the current data:
+# - ashito-backup-*.tar (scripts/backup.sh): the database AND the data folder
+#   (photos, secret key);
+# - ashito-db-*.dump (the nightly "backup" container): the database only;
+#   photos stay as they are.
 #
 #   scripts/restore.sh backups/ashito-backup-20261127-120000.tar
+#   scripts/restore.sh backups/ashito-db-20261129-030000.dump
 #   scripts/restore.sh FILE --yes                     # don't ask
 #   scripts/restore.sh FILE --skip-safety-backup      # don't back up the current state first
 #
@@ -12,7 +16,7 @@
 set -euo pipefail
 export MSYS_NO_PATHCONV=1 # Git Bash on Windows: don't rewrite /data into a Windows path
 
-usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 file="" yes="" safety=1
 while [ $# -gt 0 ]; do
@@ -33,15 +37,25 @@ cd "$repo"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-tar -C "$work" -xf "$file" 2>/dev/null || { echo "$file is not an Ashito backup (not a tar file)." >&2; exit 1; }
-for f in info.txt database.dump data.tar; do
-  [ -s "$work/$f" ] || { echo "$file is not an Ashito backup (no $f inside)." >&2; exit 1; }
-done
-cat "$work/info.txt"
+if [ "$(head -c 5 "$file")" = "PGDMP" ]; then
+  # A database dump (pg_dump's custom format starts with "PGDMP").
+  only_db=1
+  cp "$file" "$work/database.dump"
+  echo "Database backup from $(date -r "$file" '+%Y-%m-%d %H:%M' 2>/dev/null || echo 'an unknown time'); photos are kept as they are."
+  what="trips and accounts (not photos)"
+else
+  only_db=""
+  tar -C "$work" -xf "$file" 2>/dev/null || { echo "$file is not an Ashito backup (not a tar file or database dump)." >&2; exit 1; }
+  for f in info.txt database.dump data.tar; do
+    [ -s "$work/$f" ] || { echo "$file is not an Ashito backup (no $f inside)." >&2; exit 1; }
+  done
+  cat "$work/info.txt"
+  what="trips, accounts and photos"
+fi
 echo
 
 if [ -z "$yes" ]; then
-  printf 'This replaces ALL current trips, accounts and photos with this backup. Type "restore" to go on: '
+  printf 'This replaces ALL current %s with this backup. Type "restore" to go on: ' "$what"
   read -r answer
   [ "$answer" = "restore" ] || { echo "Cancelled."; exit 1; }
 fi
@@ -71,11 +85,13 @@ docker compose exec -T database sh -c \
 docker compose exec -T database sh -c \
   'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --exit-on-error' < "$work/database.dump"
 
-echo "Restoring photos and the secret key..."
-# A one-off container with the same /data mount (the server is stopped).
-# tar runs as root, so files keep their owner (the app's uid 10001).
-docker compose run --rm --no-deps -T --entrypoint sh server \
-  -c 'find /data -mindepth 1 -delete && tar -xf - -C /data' < "$work/data.tar"
+if [ -z "$only_db" ]; then
+  echo "Restoring photos and the secret key..."
+  # A one-off container with the same /data mount (the server is stopped).
+  # tar runs as root, so files keep their owner (the app's uid 10001).
+  docker compose run --rm --no-deps -T --entrypoint sh server \
+    -c 'find /data -mindepth 1 -delete && tar -xf - -C /data' < "$work/data.tar"
+fi
 
 echo "Starting the server (it upgrades the database if the backup is older)..."
 docker compose up -d server

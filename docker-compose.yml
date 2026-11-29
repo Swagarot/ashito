@@ -62,3 +62,24 @@ services:
       interval: 5s
       retries: 30
     restart: unless-stopped
+
+  # Nightly database backups into DATA_LOCATION/backups (docker/db-backup.sh).
+  backup:
+    container_name: ashito_backup
+    image: postgres:18.6-alpine # the same version as the database, for pg_dump
+    entrypoint: ["sh", "/usr/local/bin/db-backup"]
+    environment:
+      PGHOST: database
+      PGUSER: ${DB_USERNAME:-ashito}
+      PGDATABASE: ${DB_DATABASE_NAME:-ashito}
+      PGPASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      BACKUP_TIME: ${BACKUP_TIME:-03:00}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./docker/db-backup.sh:/usr/local/bin/db-backup:ro
+      - ${DATA_LOCATION:-.}/backups:/backups
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
