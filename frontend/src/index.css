@@ -2049,6 +2049,20 @@ button.ai-button:hover:not(:disabled) {
   display: flex;
   gap: 14px;
 }
+.menu-version {
+  margin: 6px 12px 2px;
+}
+.ai-follow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ai-follow input {
+  margin: 0;
+}
 .ai-model {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -5,7 +5,7 @@ import { ErrorMessage } from "../components/common.jsx";
 import { useStore } from "../store/hooks.js";
 import { refreshList, refreshTrip } from "../store/store.js";
 import { aiActivity, changedTrip, chatItems, parseAnswer } from "./chat.js";
-import { storedSession, storeSession } from "./session.js";
+import { setAiFollow, storedSession, storeSession, useAiFollow } from "./session.js";
 
 // The AI chat. Two places use it:
 // - the trips page (no tripId): plan a new trip from scratch. As soon as the
@@ -34,6 +34,7 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
   const [steps, setSteps] = useState([]);
   const [text, setText] = useState("");
   const [error, setError] = useState(null);
+  const follow = useAiFollow();
   const [sending, setSending] = useState(false);
   const lastSeq = useRef(0);
   const loading = useRef(false);
@@ -175,6 +176,12 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
         <h2>{title}</h2>
         {session && <span className="muted small ai-model">{session.model}</span>}
         <span className="ai-chat-actions">
+          {tripId && (
+            <label className="ai-follow" title="Move the map to what the AI is working on">
+              <input type="checkbox" checked={follow} onChange={(e) => setAiFollow(e.target.checked)} />
+              Follow on map
+            </label>
+          )}
           {session && !busy && (
             <button className="link" onClick={newChat}>
               New chat

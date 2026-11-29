@@ -11,7 +11,9 @@ WORKDIR /src
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ .
-RUN npm run build
+# The version shown in the app's menu (the release workflow sets it).
+ARG APP_VERSION=dev
+RUN VITE_APP_VERSION="$APP_VERSION" npm run build
 
 # ---- Stage 2: the server ----
 FROM python:3.11-slim
@@ -31,7 +33,9 @@ RUN python -m whitenoise.compress --no-brotli /app/static
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
-ENV FLASK_APP=app.py \
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION \
+    FLASK_APP=app.py \
     STATIC_DIR=/app/static \
     DATA_DIR=/data \
     PHOTOS_DIR=/data \

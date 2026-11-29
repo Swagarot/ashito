@@ -61,6 +61,8 @@ export default function AppMenu({ onNavigate }) {
           <span aria-hidden="true">🔒</span> Log out on all devices
         </button>
       )}
+      {/* Set when the image is built (APP_VERSION): 0.0.1, or main-<commit>. */}
+      <p className="menu-version muted small">Ashito {import.meta.env.VITE_APP_VERSION || "dev"}</p>
     </div>
   );
 }

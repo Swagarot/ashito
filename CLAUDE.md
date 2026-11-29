@@ -56,6 +56,10 @@ repo's git config); never the personal email.
   `$HOME/.gunicorn`); the backup runs via `gosu` as the backups folder's
   owner (root-owned folder: `postgres`, uid 70), so host users own their
   dumps; `BIND_ADDRESS` optional.
+- Versions: tags `v0.0.1`... build images tagged `0.0.1` and `0.0`;
+  `APP_VERSION` (build arg from the workflow: `0.0.1` or `main-<sha7>`) shows
+  in the app menu and `/api/health`. The AI panel's "Follow on map" toggle
+  (localStorage `ashito.ai.follow`) turns AiCamera off.
 - Backups: the `backup` service (postgres:18.6-alpine, `docker/db-backup.sh`
   mounted read-only) dumps the DB daily at `BACKUP_TIME`, keeps
   `BACKUP_KEEP`, into `DATA_LOCATION/backups/ashito-db-*.dump`, and makes

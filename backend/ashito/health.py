@@ -1,3 +1,5 @@
+import os
+
 from flask import Blueprint, jsonify
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -11,8 +13,9 @@ limiter.exempt(bp)
 
 @bp.get("/health")
 def health():
-    # What the frontend calls to show "Backend status".
-    return jsonify({"status": "ok"})
+    # What the frontend calls to show "Backend status". version: set when the
+    # image is built (APP_VERSION), e.g. 0.0.1 or main-<commit>.
+    return jsonify({"status": "ok", "version": os.environ.get("APP_VERSION", "dev")})
 
 
 # Liveness probe: "is the process stuck?" Keep it shallow. A failure makes

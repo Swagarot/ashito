@@ -1,6 +1,6 @@
 // What the pages need to know about the AI chat without loading it: whether
 // AI is on, and which chat was going before a reload.
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { api } from "../api.js";
 
 // One remembered chat for planning new trips, and one per existing trip.
@@ -53,6 +53,40 @@ export function aiPanelHidden() {
   } catch {
     return false;
   }
+}
+
+// Whether the map follows the AI while it works (zooms and pans to what it's
+// doing). On unless turned off; remembered on this device, shared by every
+// open map and chat.
+const FOLLOW_KEY = "ashito.ai.follow";
+const followListeners = new Set();
+let follow = (() => {
+  try {
+    return localStorage.getItem(FOLLOW_KEY) !== "off";
+  } catch {
+    return true;
+  }
+})();
+
+export function setAiFollow(value) {
+  follow = Boolean(value);
+  try {
+    if (follow) localStorage.removeItem(FOLLOW_KEY);
+    else localStorage.setItem(FOLLOW_KEY, "off");
+  } catch {
+    // Not remembered; fine.
+  }
+  followListeners.forEach((listener) => listener());
+}
+
+export function useAiFollow() {
+  return useSyncExternalStore(
+    (listener) => {
+      followListeners.add(listener);
+      return () => followListeners.delete(listener);
+    },
+    () => follow,
+  );
 }
 
 export function setAiPanelHidden(hidden) {

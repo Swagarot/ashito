@@ -2,7 +2,7 @@ import uuid
 
 
 def test_health_endpoints(client):
-    assert client.get("/health").json == {"status": "ok"}
+    assert client.get("/health").json["status"] == "ok"
     assert client.get("/health/live").json == {"status": "alive"}
     res = client.get("/health/ready")
     assert res.status_code == 200

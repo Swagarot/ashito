@@ -5,6 +5,7 @@ import { dayColor } from "../colors.js";
 import { distanceKm } from "../geo.js";
 import { effectiveTheme, useTheme } from "../settings.js";
 import { dayPoints } from "../trip/stays.js";
+import { useAiFollow } from "../ai/session.js";
 import { useTripView } from "../trip/context.js";
 import BaseMap from "./BaseMap.jsx";
 import { aiCursor, ghostPin, pin } from "./map.js";
@@ -66,6 +67,7 @@ const ZOOMED_OUT_BY = 3; // zoom levels further out than the work needs before i
 function AiCamera({ ai }) {
   const map = useMap();
   const view = useTripView();
+  const follow = useAiFollow(); // the "Follow" toggle in the AI panel
   const touchedAt = useRef(0);
   useEffect(() => {
     const el = map.getContainer();
@@ -84,7 +86,7 @@ function AiCamera({ ai }) {
   const focus = [...(ai?.cursor ? [ai.cursor] : []), ...(ai?.ghosts ?? [])].map((p) => [p.lat, p.lng]);
   const key = focus.map(([lat, lng]) => `${lat.toFixed(4)},${lng.toFixed(4)}`).join("|");
   useEffect(() => {
-    if (!focus.length) return;
+    if (!follow || !focus.length) return;
     // A short wait: several updates often arrive together.
     const timer = setTimeout(() => {
       if (Date.now() - touchedAt.current < HANDS_OFF_MS) return;
@@ -110,8 +112,9 @@ function AiCamera({ ai }) {
       map.flyToBounds(target, { ...padding, maxZoom: AI_MAX_ZOOM, duration: 0.9 });
     }, 400);
     return () => clearTimeout(timer);
+    // `follow`: turning it back on catches up at once.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is the focus points' content
-  }, [key, map]);
+  }, [key, map, follow]);
   return null;
 }
 

@@ -186,7 +186,7 @@ docker compose up -d
 ```
 
 Migrations run automatically on start, and there's a fresh database dump from
-the night before. `ASHITO_VERSION` in `.env` pins a version (e.g. `1.2`):
+the night before. `ASHITO_VERSION` in `.env` pins a version (e.g. `0.0.1`; see the releases on GitHub):
 `latest` follows every change on main.
 
 ## Development

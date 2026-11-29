@@ -18,7 +18,7 @@ def site(app, tmp_path):
 def test_api_is_under_api(site):
     res = site.get("/api/health")
     assert res.status_code == 200
-    assert res.get_json() == {"status": "ok"}
+    assert res.get_json()["status"] == "ok"
 
 
 def test_root_and_unknown_pages_get_index_html(site):
