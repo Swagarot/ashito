@@ -3,6 +3,7 @@
 Jobs run inline in tests (AI_RUN_INLINE), so a POST returns after the turn.
 Place search, details and weather are faked; nothing leaves the machine."""
 import datetime as dt
+import json
 import uuid
 
 import pytest
@@ -24,6 +25,8 @@ def model(app, monkeypatch):
     fake = FakeProvider(model="fake-qwen")
     monkeypatch.setitem(app.extensions, "ai", fake)
     monkeypatch.setattr(places, "search_photon", lambda q, lat, lng, lang="en", bbox=None: [KINKAKU])
+    # Named places try Nominatim first; finding nothing falls back to Photon.
+    monkeypatch.setattr(places, "search_nominatim", lambda q, lat=None, lng=None, km=30: [])
     monkeypatch.setattr(places, "load_details", lambda ref, lang="en": {
         "photo_url": "https://commons.wikimedia.org/wiki/Special:FilePath/K.jpg?width=640",
         "website": "https://www.shokoku-ji.jp", "opening_hours": "09:00-17:00",
@@ -563,3 +566,45 @@ def test_search_near_a_point(client, alice, kyoto, model, monkeypatch):
     near = model.calls[1][1][-1].content
     # Closest first, with the distance.
     assert near.index("Kinkaku-ji") < near.index("Far cafe") and '"km_away": 0.0' in near
+
+
+def test_kind_or_name():
+    from ashito.ai.tools import is_kind
+    for kind in ("cafe", "cheap ramen", "coffee shops", "Best sushi near the station", "hot springs"):
+        assert is_kind(kind), kind
+    for name in ("Meiji Jingu", "Fushimi Inari Shrine", "Ichiran Shibuya", "Tsukiji Outer Market", "明治神宮"):
+        assert not is_kind(name), name
+
+
+def test_a_named_place_near_a_point_is_the_well_known_one(client, alice, kyoto, model, monkeypatch):
+    # Roye's Tokyo trip: "Meiji Jingu" searched near Asakusa. The 1.5 km box
+    # had only a namesake shrine; the real one is 8 km away.
+    asked = []
+    shrine = {**KINKAKU, "osm_ref": "W469908925", "name": "Meiji Jingu Main Shrine", "category": "Place of worship",
+              "lat": 35.6755, "lng": 139.6994}
+    bus = {**shrine, "osm_ref": "N2539625519", "name": "Meiji jingu (Harajuku Eki)", "category": "Bus stop"}
+
+    def nominatim(q, lat=None, lng=None, km=30):
+        asked.append((q, lat, lng))
+        return [bus, shrine]
+    monkeypatch.setattr(places, "search_nominatim", nominatim)
+    monkeypatch.setattr(places, "search_photon", lambda *a, **k: pytest.fail("Photon isn't asked for a name"))
+    model.replies = [model.call("search_places", query="Meiji Jingu", lat=35.7148, lng=139.7967),
+                     model.text("Found it.")]
+    sid = start(client, alice, kyoto["trip"])
+    say(client, alice, sid, "Meiji Jingu")
+    assert asked == [("Meiji Jingu", 35.715, 139.797)]
+    found = json.loads(model.calls[1][1][-1].content)["results"]
+    # The bus stop named after it goes last; distances still shown.
+    assert [r["name"] for r in found] == ["Meiji Jingu Main Shrine", "Meiji jingu (Harajuku Eki)"]
+    assert found[0]["km_away"] > 8
+
+
+def test_a_name_search_falls_back_to_photon(client, alice, kyoto, model, monkeypatch):
+    def down(*a, **k):
+        raise places.UpstreamError("nominatim: 503")
+    monkeypatch.setattr(places, "search_nominatim", down)
+    model.replies = [model.call("search_places", query="Kinkaku-ji"), model.text("ok")]
+    sid = start(client, alice, kyoto["trip"])
+    say(client, alice, sid, "golden pavilion")
+    assert "Kinkaku-ji" in model.calls[1][1][-1].content

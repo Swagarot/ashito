@@ -22,6 +22,7 @@ import datetime as dt
 import hashlib
 import hmac
 import io
+import math
 import time
 import uuid
 
@@ -44,6 +45,7 @@ MAX_PHOTOS_PER_STOP = 30
 # A "decompression bomb" is a tiny file that expands to a gigantic image and
 # eats all memory. Refuse anything over 50 megapixels before decoding it.
 Image.MAX_IMAGE_PIXELS = 50_000_000
+UPLOAD_FORMATS = ("JPEG", "PNG", "WEBP", "GIF")
 
 
 def object_key(photo_id, size):
@@ -87,7 +89,7 @@ def _encode(img, side, quality):
     copy.thumbnail((side, side))  # keeps the aspect ratio, never enlarges
     out = io.BytesIO()
     copy.save(out, "JPEG", quality=quality, optimize=True, progressive=True)
-    return out.getvalue(), copy.size
+    return out.getvalue(), copy
 
 
 @bp.post("/stops/<uuid:stop_id>/photos")
@@ -106,13 +108,22 @@ def upload(stop_id):
     if file is None:
         abort(400, "Send the photo as form field 'file'.")
     try:
-        img = Image.open(file.stream)
+        # Only the formats phones and cameras make: Pillow can parse dozens
+        # more, and an upload is untrusted input to whichever parser it picks.
+        img = Image.open(file.stream, formats=UPLOAD_FORMATS)
+        # A JPEG can be decoded at 1/2, 1/4 or 1/8 size, never smaller than
+        # asked: a 48 MP phone photo (8000 px) decodes at 4000 px, a quarter
+        # of the work and memory. Other formats ignore this.
+        scale = MAX_SIDE / max(img.size)
+        if scale < 1:
+            img.draft("RGB", (math.ceil(img.width * scale), math.ceil(img.height * scale)))
         img = ImageOps.exif_transpose(img).convert("RGB")
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError):
         abort(400, "That file isn't a photo we can read (JPEG, PNG, WebP, HEIC not supported).")
 
-    full, (width, height) = _encode(img, MAX_SIDE, 85)
-    thumb, _ = _encode(img, THUMB_SIDE, 80)
+    full, small = _encode(img, MAX_SIDE, 85)
+    thumb, _ = _encode(small, THUMB_SIDE, 80)  # from the resized copy, not the original again
+    width, height = small.size
     # The client may choose the id (offline-first, like everything else).
     try:
         photo_id = uuid.UUID(request.form.get("id")) if request.form.get("id") else uuid.uuid4()

@@ -18,6 +18,7 @@ TripAdvisor / Yelp data is proprietary). OSM's practical details are shown
 instead.
 """
 import difflib
+import math
 import re
 import threading
 import time
@@ -79,14 +80,14 @@ _nominatim_lock = threading.Lock()
 _nominatim_last = 0.0
 
 
-def nominatim_json(params):
+def nominatim_json(params, url=NOMINATIM):
     global _nominatim_last
     with _nominatim_lock:
         wait = 1.0 - (time.monotonic() - _nominatim_last)
         if wait > 0:
             time.sleep(wait)
         _nominatim_last = time.monotonic()
-    return fetch_json("nominatim", NOMINATIM, params)
+    return fetch_json("nominatim", url, params)
 
 
 def cached(cache, kind, key, compute):
@@ -172,6 +173,45 @@ def search_photon(q, lat, lng, lang="en", bbox=None):
             seen.add(r["osm_ref"])
             results.append(r)
     return results[:8]
+
+
+NOMINATIM_SEARCH = "https://nominatim.openstreetmap.org/search"
+OSM_TYPES = {"node": "N", "way": "W", "relation": "R"}
+
+
+def search_nominatim(q, lat=None, lng=None, km=30):
+    """A place by its name, best known first (Nominatim ranks by importance;
+    Photon can rank a stadium named after a shrine above the shrine). Used
+    by the AI for named places; preferring, not limited to, `km` around
+    lat/lng. At most one request a second (nominatim_json)."""
+    params = {"q": q, "format": "jsonv2", "limit": 8, "addressdetails": 1, "accept-language": "en"}
+    if lat is not None:
+        dlat = km / 111.0
+        dlng = km / (111.0 * max(math.cos(math.radians(lat)), 0.01))
+        params.update(viewbox=f"{lng - dlng:.4f},{lat + dlat:.4f},{lng + dlng:.4f},{lat - dlat:.4f}", bounded=0)
+    rows = nominatim_json(params, url=NOMINATIM_SEARCH)
+    results, seen = [], set()
+    for row in rows if isinstance(rows, list) else []:
+        kind = OSM_TYPES.get(row.get("osm_type"))
+        if not row.get("name") or not kind or row.get("lat") is None:
+            continue
+        ref = f"{kind}{row['osm_id']}"
+        if ref in seen:
+            continue
+        seen.add(ref)
+        a = row.get("address") or {}
+        results.append({
+            "osm_ref": ref,
+            "name": row["name"],
+            "category": label(row.get("type")),
+            "address": format_address({"street": a.get("road"), "housenumber": a.get("house_number"),
+                                       "city": a.get("city") or a.get("town") or a.get("village"),
+                                       "county": a.get("county"), "country": a.get("country")}),
+            "lat": round(float(row["lat"]), 6),
+            "lng": round(float(row["lon"]), 6),
+            "zoom": ZOOM_BY_TYPE.get(row.get("addresstype"), ZOOM_BY_TYPE.get(row.get("type"), 15)),
+        })
+    return results
 
 
 def optional_coord(name, limit):

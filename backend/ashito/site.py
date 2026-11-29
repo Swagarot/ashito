@@ -26,11 +26,22 @@ from whitenoise import WhiteNoise
 
 def create_site(api_app, static_dir):
     index = Path(static_dir) / "index.html"
+    cache = {}  # index.html by its modification time: read from disk once, not on every page load
+
+    def index_html():
+        try:
+            mtime = index.stat().st_mtime_ns
+        except OSError:
+            return None
+        if cache.get("mtime") != mtime:
+            cache.update(mtime=mtime, body=index.read_bytes())
+        return cache["body"]
 
     def spa_fallback(environ, start_response):
         # Only page loads get index.html; a missing file or another method is a 404.
-        if environ["REQUEST_METHOD"] in ("GET", "HEAD") and index.is_file():
-            res = Response(index.read_bytes(), mimetype="text/html")
+        body = index_html() if environ["REQUEST_METHOD"] in ("GET", "HEAD") else None
+        if body is not None:
+            res = Response(body, mimetype="text/html")
             res.headers["Cache-Control"] = "no-cache"
         else:
             res = Response("Not found", status=404, mimetype="text/plain")
@@ -50,4 +61,43 @@ def create_site(api_app, static_dir):
             return Response('{"error": "Not found"}', status=404, mimetype="application/json")(environ, start_response)
         return api_app(environ, start_response)
 
-    return DispatcherMiddleware(static, {"/api": api_without_metrics})
+    return with_security_headers(DispatcherMiddleware(static, {"/api": api_without_metrics}))
+
+
+# What the browser may load and do on our pages. The point is script-src
+# 'self': even if someone got HTML into a page (a place name, a note), the
+# browser won't run scripts from anywhere but our own files. Map tiles and
+# place photos come from other sites, hence img-src https:; the vector map
+# (MapLibre) fetches its style, tiles and fonts from OpenFreeMap and runs its
+# workers from blob: URLs. Leaflet positions everything with inline styles.
+CSP = "; ".join([
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "connect-src 'self' https://tiles.openfreemap.org",
+    "worker-src 'self' blob:",
+    "font-src 'self' data:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",  # no framing by other sites (clickjacking)
+])
+
+SECURITY_HEADERS = [
+    ("Content-Security-Policy", CSP),
+    ("X-Content-Type-Options", "nosniff"),  # a file is what its type says, never "sniffed" into HTML
+    ("X-Frame-Options", "DENY"),  # frame-ancestors for older browsers
+    ("Referrer-Policy", "strict-origin-when-cross-origin"),  # other sites see the origin, never trip URLs
+    ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()"),
+]
+
+
+def with_security_headers(app):
+    def wrapped(environ, start_response):
+        def start(status, headers, exc_info=None):
+            present = {name.lower() for name, _ in headers}
+            headers = list(headers) + [(n, v) for n, v in SECURITY_HEADERS if n.lower() not in present]
+            return start_response(status, headers, exc_info)
+        return app(environ, start)
+    return wrapped

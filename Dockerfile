@@ -19,6 +19,14 @@ RUN VITE_APP_VERSION="$APP_VERSION" npm run build
 FROM python:3.11-slim
 WORKDIR /app
 
+# Security fixes released since the base image was built (Debian packages,
+# and the packaging tools the image ships with). Each image build gets the
+# latest; an image scan (Trivy) of 0.0.1 found zlib, zstd and apt fixes here.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir --upgrade pip setuptools wheel
+
 # The app's own user; the startup script drops to it (see docker/entrypoint.sh).
 RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin ashito
 

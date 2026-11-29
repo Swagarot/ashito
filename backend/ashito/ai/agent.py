@@ -170,12 +170,14 @@ def cancelled(session):
     return session.cancel_requested
 
 
-def chat(provider, session, tight=False):
+def chat(provider, session, tight=False, messages=None):
     """One model call. `tight`: the last one overflowed the context, so send
-    much less history (the notes and the current trip carry the plan)."""
+    much less history (the notes and the current trip carry the plan).
+    `messages`: the history when the caller has just loaded it."""
     delays = list(RETRY_DELAYS)
     system, tools = system_prompt(), tools_for(session)
-    messages = history(session)
+    if messages is None:
+        messages = history(session)
     if provider.name != "anthropic":
         # Local models have small contexts. (Anthropic's history must go back
         # unchanged: its thinking blocks are checked, and its context is 1M.)
@@ -383,10 +385,15 @@ def turn(session, approve=None):
     for _ in range(limit):
         if cancelled(session):
             return finish(session, "idle", notice="Stopped.")
-        stuck = runaway(history(session))
-        if stuck and not nudge(session, stuck[1]):
-            return finish(session, "idle", notice=stuck[0])
-        reply = chat(provider, session)
+        # Loaded once per step (a long chat has hundreds of steps); again
+        # only when a nudge was just added to it.
+        messages = history(session)
+        stuck = runaway(messages)
+        if stuck:
+            if not nudge(session, stuck[1]):
+                return finish(session, "idle", notice=stuck[0])
+            messages = None
+        reply = chat(provider, session, messages=messages)
         if overflowed(reply):
             # The context filled up mid-answer (Ollama then just stops). Try
             # once more with far less history instead of giving up.

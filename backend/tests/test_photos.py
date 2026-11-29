@@ -65,6 +65,14 @@ def test_png_is_stored_as_jpeg(client, alice, stop, store):
     assert store.objects[f"photos/{res.json['id']}/full.jpg"][1] == "image/jpeg"
 
 
+@pytest.mark.parametrize("fmt", ["BMP", "TIFF", "ICO"])
+def test_only_camera_formats_are_decoded(client, alice, stop, store, fmt):
+    # Real images, but not formats a phone makes: their parsers are never run.
+    res = upload(client, alice, stop["stop"], image_bytes((64, 64), fmt), f"x.{fmt.lower()}")
+    assert res.status_code == 400
+    assert store.objects == {}
+
+
 def test_not_an_image_is_refused(client, alice, stop, store):
     res = upload(client, alice, stop["stop"], b"%PDF-1.7 definitely not a photo", "fake.jpg")
     assert res.status_code == 400

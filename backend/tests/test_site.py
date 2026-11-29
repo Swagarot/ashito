@@ -34,6 +34,16 @@ def test_hashed_assets_are_cached_forever_and_the_rest_revalidated(site):
     assert "max-age=0" in site.get("/sw.js").headers["Cache-Control"]
 
 
+def test_security_headers_on_pages_files_and_api(site):
+    for path in ("/", "/trips/x", "/assets/index-abc123.js", "/api/health", "/api/nope"):
+        h = site.get(path).headers
+        assert "script-src 'self';" in h["Content-Security-Policy"], path
+        assert "frame-ancestors 'none'" in h["Content-Security-Policy"]
+        assert h["X-Content-Type-Options"] == "nosniff"
+        assert h["X-Frame-Options"] == "DENY"
+        assert h.get_all("X-Content-Type-Options") == ["nosniff"]  # never doubled
+
+
 def test_unknown_api_path_is_not_index_html(site):
     assert site.get("/api/nope").status_code == 404
 

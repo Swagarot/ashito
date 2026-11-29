@@ -19,6 +19,7 @@ far more often than ids.
 import datetime as dt
 import json
 import math
+import re
 import uuid
 from decimal import Decimal
 
@@ -353,28 +354,34 @@ def search_places(ctx, args):
     if args.get("near"):
         query = f"{query} {str(args['near'])[:100]}"
     lat, lng = point(args)
-    if lat is not None:
-        # Near a point (e.g. a stop): only results within ~1.5 km, else ~5 km,
-        # with their distance, so the model can pick the closest.
-        lat, lng = round(lat, 3), round(lng, 3)
-        for km in NEARBY_KM:
-            results = photon(query, lat, lng, box_around(lat, lng, km))
-            if results:
-                break
-        results = [{**pick(r, RESULT_KEYS), "km_away": distance_km(lat, lng, r["lat"], r["lng"])}
-                   for r in results]
-        results.sort(key=lambda r: r["km_away"])
-    else:
-        # Otherwise biased towards the trip: its destination or first placed stop.
+    near_point = lat is not None
+    if not near_point:
+        # Biased towards the trip: its destination or first placed stop.
         trip = ctx.trip
         if trip is not None:
             lat, lng = trip.dest_lat, trip.dest_lng
             if lat is None:
                 first = next((s for d in live_days(trip) for s in live_stops(d) if s.lat is not None), None)
                 lat, lng = (first.lat, first.lng) if first else (None, None)
-        if lat is not None:
-            lat, lng = round(lat, 2), round(lng, 2)
-        results = [pick(r, RESULT_KEYS) for r in photon(query, lat, lng)]
+    if lat is not None:
+        lat, lng = (round(lat, 3), round(lng, 3)) if near_point else (round(lat, 2), round(lng, 2))
+
+    if near_point and is_kind(query):
+        # A kind of place near a stop ("ramen"): only within ~1.5 km, else
+        # ~5 km, closest first, so the model picks what's actually nearby.
+        for km in NEARBY_KM:
+            results = photon(query, lat, lng, box_around(lat, lng, km))
+            if results:
+                break
+        results = sorted(results, key=lambda r: distance_km(lat, lng, r["lat"], r["lng"]))
+    else:
+        # A place by name ("Meiji Jingu"): the well-known one, wherever it is
+        # in the area. A small box would miss it and offer a namesake nearby.
+        results = named(query, lat, lng)
+    results = [pick(r, RESULT_KEYS) for r in demote_minor(results)]
+    if near_point:
+        for r in results:
+            r["km_away"] = distance_km(lat, lng, r["lat"], r["lng"])
     if not results:
         hint = "No places found. Try other words: a name, or a kind of place like restaurant, cafe, museum."
         return hint, None, False
@@ -382,6 +389,48 @@ def search_places(ctx, args):
 
 
 RESULT_KEYS = ("name", "category", "address", "lat", "lng", "osm_ref")
+
+# Words that describe a kind of place rather than name one. A query made only
+# of these ("cheap ramen", "coffee shop") is searched near the given point;
+# anything else ("Meiji Jingu", "Fushimi Inari shrine") is a name.
+KIND_WORDS = set("""
+a an the and or of in at near nearby around close by with for to good best nice cheap local famous popular
+traditional authentic small quiet quick late open top
+restaurant food lunch dinner breakfast brunch eat eating snack cafe café coffee tea bar pub izakaya beer wine
+cocktail ramen sushi noodle udon soba tempura yakitori bakery dessert sweets ice cream pizza burger steak
+seafood vegan vegetarian halal street hawker
+market supermarket convenience shop shopping store mall bookstore souvenir
+museum gallery park garden temple shrine church cathedral mosque synagogue castle palace viewpoint view
+lookout beach onsen bath spa hot spring zoo aquarium playground attraction sight sightseeing landmark
+hotel hostel guesthouse ryokan station atm pharmacy toilet parking place spot area
+""".split())
+
+
+def is_kind(query):
+    words = re.findall(r"\w+", query.lower())
+    return bool(words) and all(w in KIND_WORDS or w.rstrip("s") in KIND_WORDS for w in words)
+
+
+def named(query, lat, lng):
+    """A named place: Nominatim (ranked by how well known it is), Photon
+    when Nominatim is down or finds nothing."""
+    key = (query.lower(), lat, lng)
+    try:
+        results = places.cached(places._search_cache, "search-name", key,
+                                lambda: places.search_nominatim(query, lat, lng))
+    except places.UpstreamError:
+        results = []
+    return results or photon(query, lat, lng)
+
+
+# Things named after a place that are rarely what's meant: the bus stop
+# "Meiji Jingu", the sign board at its gate. Kept, but listed last.
+MINOR = {"bus stop", "subway entrance", "board", "assembly point", "platform", "stop position", "entrance",
+         "traffic signals", "guidepost", "information", "parking", "bus station", "taxi", "crossing"}
+
+
+def demote_minor(results):
+    return sorted(results, key=lambda r: (r.get("category") or "").lower() in MINOR)
 
 
 def photon(query, lat, lng, bbox=None):
@@ -723,8 +772,9 @@ def register(name, description, parameters, func, needs_trip=True):
 register("get_trip", "The trip as it is now: days, stops with refs, ideas, checklist, lodgings.",
          schema({}), get_trip)
 register("search_places", "Find real places (sights, restaurants, hotels, cities). Returns coordinates and osm_ref. "
-         "Search by name or by kind of place (restaurant, ramen, cafe, museum, park), not by words like \"lunch\". "
-         "To find places near a stop, pass its lat and lng: results are then within a few km, with km_away.",
+         "Search by name (\"Meiji Jingu\") or by kind of place (restaurant, ramen, cafe, museum, park). "
+         "Pass a stop's lat and lng to search around it: a kind of place is then found within a few km, a name "
+         "finds the well-known place in the area; both with km_away. Check the result is the place you meant.",
          schema({"query": STR, "near": {"type": "string", "description": "City or area to search in"},
                  "lat": {"type": "number", "description": "Search around this point"},
                  "lng": NUM}, ["query"]),

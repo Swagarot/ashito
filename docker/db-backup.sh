@@ -26,7 +26,7 @@ if [ "$(id -u)" = "0" ]; then
   owner="$(stat -c %u:%g "$BACKUP_DIR")"
   # Dumps from before (written as root): give them to the same owner.
   find "$BACKUP_DIR" -maxdepth 1 -name 'ashito-db-*.dump' ! -user "${owner%:*}" -exec chown "$owner" {} +
-  exec gosu "$owner" "$0" "$@"
+  exec su-exec "$owner" "$0" "$@"
 fi
 
 TIME="${BACKUP_TIME:-03:00}"

@@ -164,6 +164,11 @@ a reverse proxy with a certificate, or a tunnel, to use it from your phone.
   container drop all Linux capabilities except the three needed to switch
   user, and their files are read-only (only the data folder and `/tmp` are
   writable). The database port isn't published.
+- **Browser:** a Content-Security-Policy lets pages run only Ashito's own
+  scripts, and other sites can't frame it (clickjacking). Uploads are decoded
+  only as JPEG, PNG, WebP or GIF.
+- **Images:** each build installs the base images' latest security updates;
+  scanned with Trivy before release.
 - **Sign-up** is closed after the first account (see `ALLOW_REGISTRATION`);
   logins are rate-limited per IP.
 - **Put HTTPS in front** when it's reachable beyond your own network (Caddy,

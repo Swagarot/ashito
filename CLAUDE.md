@@ -53,7 +53,7 @@ repo's git config); never the personal email.
   refuses `POSTGRES_PASSWORD=change-me`; compose has `no-new-privileges` on
   all three, `cap_drop: ALL` + CHOWN/SETUID/SETGID and `read_only` (tmpfs
   `/tmp`) on server and backup; gunicorn `--no-control-socket` (it wanted
-  `$HOME/.gunicorn`); the backup runs via `gosu` as the backups folder's
+  `$HOME/.gunicorn`); the backup runs via `su-exec` as the backups folder's
   owner (root-owned folder: `postgres`, uid 70), so host users own their
   dumps; `BIND_ADDRESS` optional.
 - Versions: tags `v0.0.1`... build images tagged `0.0.1` and `0.0`;
@@ -68,6 +68,22 @@ repo's git config); never the personal email.
   turn that changed the trip, listing `plan_gaps()` (days without stops,
   nights without a stay). `AI_PLAN_CHECK` is off in conftest (scripted
   replies), on in test_agent_checks.py.
+- 0.0.1 pass (2026-11-29): AI name searches ("Meiji Jingu") use Nominatim
+  `/search` (importance-ranked, viewbox around the point, 1/s lock), Photon
+  as fallback; only all-generic queries (`is_kind`, "cheap ramen") keep the
+  1.5/5 km Photon box; bus stops/boards/entrances listed last
+  (`demote_minor`). Photon had ranked a stadium first and labeled the shrine
+  "Assembly point"; its 1.5 km box gave a namesake shrine in Taito.
+  Security: CSP + nosniff/X-Frame/Referrer/Permissions headers in site.py
+  (`script-src 'self'`; MapLibre needs connect-src tiles.openfreemap.org and
+  worker-src blob:), Pillow 13.0.0 (42 CVEs in 12.3), uploads only
+  JPEG/PNG/WEBP/GIF, Dockerfile apt upgrade + pip/setuptools/wheel, backup
+  image `apk upgrade` + su-exec instead of gosu (Trivy: server debian 0,
+  backup 0; Trivy's "setuptools 70.3.0" is stale metadata, installed 84.2).
+  The database container still uses the official postgres:18.6-alpine,
+  which lags on Alpine fixes (not exposed; no port). Efficiency: JPEG draft
+  decode (48 MP upload 0.58 -> 0.24 s), thumb from the resized copy,
+  history loaded once per agent step, index.html cached by mtime.
 - Backups: the `backup` service (postgres:18.6-alpine, `docker/db-backup.sh`
   mounted read-only) dumps the DB daily at `BACKUP_TIME`, keeps
   `BACKUP_KEEP`, into `DATA_LOCATION/backups/ashito-db-*.dump`, and makes
