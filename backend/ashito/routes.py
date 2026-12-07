@@ -8,14 +8,19 @@ POST /routes {"mode": "walk"|"bike"|"drive"|"transit", "points": [[lat, lng], ..
       "distance_m", "duration_s"}
 
 The free OpenRouteService key allows about 200 route requests a day, so:
-  - answers are cached for a week, keyed by mode + points: the same day's route
-    is only ever computed once unless its stops change;
+  - answers are kept for 30 days, keyed by mode + points: the same day's route
+    is only ever computed once unless its stops change. In memory for speed,
+    and in the database (saved_routes) so a restart or update doesn't ask for
+    them all again;
   - the frontend asks only when a day's stops or mode change, and falls back
     to straight lines when this endpoint can't answer.
 The API key comes from the k8s Secret `openrouteservice` (env ORS_API_KEY). Without
 it (EKS, local dev) the endpoint answers 503 and the app shows straight lines.
 """
 import datetime as dt
+import hashlib
+import json
+import logging
 import os
 import threading
 
@@ -25,7 +30,11 @@ from flask import Blueprint, abort, jsonify
 from flask_jwt_extended import jwt_required
 from prometheus_client import Counter
 
-from .extensions import limiter
+from sqlalchemy import delete
+from sqlalchemy.exc import SQLAlchemyError
+
+from .extensions import db, limiter
+from .models import SavedRoute, utcnow
 from .places import LANGUAGES, session
 from .transit import plan_day
 from .validation import Choice, Date, ValidationError, json_body
@@ -39,8 +48,39 @@ MAX_POINTS = 25  # a very full day; keeps one request small
 ROUTE_CALLS = Counter("ashito_routes_upstream_requests_total", "Calls to OpenRouteService", ["outcome"])
 ROUTE_CACHE = Counter("ashito_routes_cache_total", "Route cache lookups", ["result"])
 
-_cache = TTLCache(maxsize=2000, ttl=7 * 24 * 3600)
+KEEP = dt.timedelta(days=30)  # roads change slowly; a changed day has other points anyway
+_cache = TTLCache(maxsize=2000, ttl=KEEP.total_seconds())
 _lock = threading.Lock()
+log = logging.getLogger(__name__)
+
+
+def saved_key(mode, points):
+    return hashlib.sha256(json.dumps([mode, points]).encode()).hexdigest()
+
+
+def load_saved(mode, points):
+    """The route from the database, if it was computed in the last 30 days."""
+    try:
+        row = db.session.get(SavedRoute, saved_key(mode, points))
+    except SQLAlchemyError:
+        db.session.rollback()
+        return None
+    if row is None:
+        return None
+    made = row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=dt.timezone.utc)
+    return row.result if utcnow() - made < KEEP else None
+
+
+def save(mode, points, result):
+    """Keep the route, and drop the ones past their 30 days. Saving is a
+    bonus: a database hiccup must not lose the answer we already have."""
+    try:
+        db.session.execute(delete(SavedRoute).where(SavedRoute.created_at < utcnow() - KEEP))
+        db.session.merge(SavedRoute(key=saved_key(mode, points), result=result, created_at=utcnow()))
+        db.session.commit()
+    except SQLAlchemyError:  # e.g. two people asked for the same new route at once
+        db.session.rollback()
+        log.warning("Couldn't save a route", exc_info=True)
 
 
 def parse_points(value):
@@ -175,10 +215,15 @@ def route():
         if cache_key in _cache:
             ROUTE_CACHE.labels("hit").inc()
             return jsonify(_cache[cache_key])
-    ROUTE_CACHE.labels("miss").inc()
-    result = fetch_route(mode, points)
-    if result is None:
-        abort(422, "No route found between these stops.")
+    result = load_saved(mode, points)
+    if result is not None:
+        ROUTE_CACHE.labels("hit").inc()
+    else:
+        ROUTE_CACHE.labels("miss").inc()
+        result = fetch_route(mode, points)
+        if result is None:
+            abort(422, "No route found between these stops.")
+        save(mode, points, result)
     with _lock:
         _cache[cache_key] = result
     return jsonify(result)

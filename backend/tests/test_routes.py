@@ -1,8 +1,13 @@
 """Routing with OpenRouteService faked (never calls the real API: it has a
 daily quota)."""
+import datetime as dt
+
 import pytest
+from sqlalchemy import func, select
 
 from ashito import routes
+from ashito.extensions import db
+from ashito.models import SavedRoute, utcnow
 
 ORS_ANSWER = {
     "features": [{
@@ -65,6 +70,24 @@ def test_route_is_cached(client, alice, ors):
     assert len(ors["calls"]) == 1
 
 
+def test_route_survives_a_restart(client, alice, ors, app):
+    first = client.post("/routes", json=BODY, headers=alice).json
+    routes._cache.clear()  # what a restart does to the in-memory copy
+    assert client.post("/routes", json=BODY, headers=alice).json == first
+    assert len(ors["calls"]) == 1
+
+    # Past its 30 days: asked again, and the old row replaced.
+    with app.app_context():
+        row = db.session.scalars(select(SavedRoute)).one()
+        row.created_at = utcnow() - routes.KEEP - dt.timedelta(hours=1)
+        db.session.commit()
+    routes._cache.clear()
+    assert client.post("/routes", json=BODY, headers=alice).status_code == 200
+    assert len(ors["calls"]) == 2
+    with app.app_context():
+        assert db.session.scalar(select(func.count()).select_from(SavedRoute)) == 1
+
+
 @pytest.mark.parametrize("body", [
     {"mode": "fly", "points": BODY["points"]},
     {"mode": "walk", "points": [[38.7, -9.2]]},
@@ -100,7 +123,8 @@ def test_ferries_avoided_unless_there_is_no_other_way(client, alice, ors):
     assert ors["calls"][0]["json"]["options"] == {"avoid_features": ["ferries"]}
 
     # An island: no route without a ferry (404) -> ask again, ferries allowed.
-    routes._cache.clear()
+    # (Other stops than above: that route is saved now.)
+    island_body = {"mode": "walk", "points": [[35.0, 139.0], [35.1, 139.1]]}
     ors["calls"].clear()
     answers = iter([404, 200])
     ors["status"] = None
@@ -112,7 +136,7 @@ def test_ferries_avoided_unless_there_is_no_other_way(client, alice, ors):
 
     routes.session.post = island
     try:
-        assert client.post("/routes", json=BODY, headers=alice).status_code == 200
+        assert client.post("/routes", json=island_body, headers=alice).status_code == 200
     finally:
         routes.session.post = original
     assert [("options" in c["json"]) for c in ors["calls"]] == [True, False]

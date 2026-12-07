@@ -426,3 +426,16 @@ class AiChange(db.Model):
     after_updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
     undone: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SavedRoute(db.Model):
+    """A route the routing service computed (routes.py): kept so a restart
+    doesn't spend the free key's daily requests on routes it already had.
+    Not tied to a user or trip: a route between the same points is the same
+    for everyone."""
+    __tablename__ = "saved_routes"
+
+    # sha256 of the mode and the rounded points.
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    result: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
