@@ -15,6 +15,8 @@
 #      of them have defaults, so this is a "you may want these" list;
 #   4. docker compose pull && docker compose up -d. Database migrations run
 #      on start; last night's database dump is in DATA_LOCATION/backups.
+# Started as "sh update.sh"? It needs bash: start again with it.
+if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -euo pipefail
 
 usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
@@ -68,7 +70,9 @@ compose_changed=""
 cmp -s docker-compose.yml "$tmp/docker-compose.yml" || compose_changed=1
 if [ -n "$compose_changed" ]; then echo "docker-compose.yml: changed in this version"; else echo "docker-compose.yml: no change"; fi
 
-missing="$(comm -13 <(keys .env) <(keys "$tmp/example.env"))"
+keys .env > "$tmp/have"
+keys "$tmp/example.env" > "$tmp/known"
+missing="$(comm -13 "$tmp/have" "$tmp/known")"
 if [ -n "$missing" ]; then
   echo "Settings your .env doesn't mention (optional; described in example.env):"
   printf '%s\n' "$missing" | sed 's/^/  /'
