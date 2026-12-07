@@ -9,6 +9,10 @@ do; some places don't, and then the app falls back to straight lines).
 Unlike driving, a transit journey depends on WHEN you travel, so each pair of
 consecutive stops is planned separately for the day's date at about 10:00
 local time.
+
+One request at a time, for the whole app. Asking side by side was tried
+(2026-12-07) and is slower: Transitous answered a lone request in 0.2-0.6 s,
+but with 2 or 4 at once each took 2-6 s and most hit the timeout.
 """
 import datetime as dt
 import re
@@ -23,6 +27,9 @@ MAX_PAIRS = 12  # one request per pair: keep a single day's planning polite
 
 _cache = TTLCache(maxsize=3000, ttl=12 * 3600)  # timetables change rarely
 _lock = threading.Lock()
+# Held while asking Transitous: one request at a time (see the top of the
+# file), also when several days or people ask at once.
+_upstream = threading.Lock()
 
 
 def decode_polyline(encoded, precision=6):
@@ -163,7 +170,21 @@ def plan_pair(a, b, date, lang="en"):
     with _lock:
         if key in _cache:
             return _cache[key]
-    data = fetch_json("transitous", TRANSITOUS, {
+    with _upstream:
+        with _lock:
+            if key in _cache:  # someone else asked for it while we waited
+                return _cache[key]
+        data = _ask(a, b, date, lang)
+    itineraries = data.get("itineraries") or []
+    best = best_itinerary(itineraries) if itineraries else None
+    result = summarize(best) if best else None
+    with _lock:
+        _cache[key] = result
+    return result
+
+
+def _ask(a, b, date, lang):
+    return fetch_json("transitous", TRANSITOUS, {
         "fromPlace": f"{a[0]},{a[1]}",
         "toPlace": f"{b[0]},{b[1]}",
         "time": departure_time(date, a[1]),
@@ -176,12 +197,6 @@ def plan_pair(a, b, date, lang="en"):
         # timetable data has translations (Japan's has English).
         "language": lang,
     })
-    itineraries = data.get("itineraries") or []
-    best = best_itinerary(itineraries) if itineraries else None
-    result = summarize(best) if best else None
-    with _lock:
-        _cache[key] = result
-    return result
 
 
 def plan_day(points, date, lang="en"):
@@ -190,11 +205,12 @@ def plan_day(points, date, lang="en"):
     journey was found; the app shows a straight line for that one."""
     date = travel_date(date)
     legs, parts, geometry, total = [], [], [], 0
+    failed = False
     for a, b in list(zip(points, points[1:]))[:MAX_PAIRS]:
         try:
             leg = plan_pair(a, b, date, lang)
         except UpstreamError:
-            leg = None
+            leg, failed = None, True
         if leg is None:
             legs.append(None)
             parts.append({"mode": "NONE", "color": None, "points": [list(a), list(b)]})
@@ -212,4 +228,7 @@ def plan_day(points, date, lang="en"):
         "geometry": geometry,
         "duration_s": total,
         "distance_m": 0,
+        # A ride is missing because Transitous didn't answer (not because
+        # there is none): the app shows this now but asks again next time.
+        "incomplete": failed,
     }

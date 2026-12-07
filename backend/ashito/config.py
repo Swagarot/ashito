@@ -108,6 +108,9 @@ class Config:
     # Empty = every installed model that can call tools.
     AI_MODELS = os.environ.get("AI_MODELS", "")
     AI_BASE_URL = os.environ.get("AI_BASE_URL", "")
+    # Ollama's thinking models: think before each step unless a chat turns
+    # it off. false = quicker answers by default (the chat can turn it on).
+    AI_THINK = env_bool("AI_THINK", True)
     AI_API_KEY = os.environ.get("AI_API_KEY", "")
     # Ollama only: the context window. Ollama's default is small and it
     # silently drops the oldest messages when a conversation outgrows it.

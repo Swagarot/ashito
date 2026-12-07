@@ -160,7 +160,9 @@ conversation outgrows it.
 
 With Ollama the chat has a list of the models installed on that server (the
 ones that support tool calling), so you can switch per chat; `AI_MODEL` is
-the one selected at first, and `AI_MODELS` limits the list.
+the one selected at first, and `AI_MODELS` limits the list. Models that
+"think" get a **Think** switch beside it: off is much quicker, on plans more
+carefully (`AI_THINK` sets how it starts).
 
 Offline use and installing the app need HTTPS (or `localhost`): put it behind
 a reverse proxy with a certificate, or a tunnel, to use it from your phone.

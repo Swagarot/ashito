@@ -2104,6 +2104,16 @@ select.ai-model-pick {
   font-size: 0.85rem;
   text-overflow: ellipsis;
 }
+/* Beside the model list, both to the left of Send. */
+.ai-model-pick + .ai-think {
+  margin-right: auto;
+}
+.ai-think:first-child {
+  margin-right: auto;
+}
+.ai-model-pick:has(+ .ai-think) {
+  margin-right: 0;
+}
 .ai-model {
   overflow: hidden;
   text-overflow: ellipsis;

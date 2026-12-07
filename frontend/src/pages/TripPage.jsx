@@ -17,7 +17,7 @@ import ItineraryTab from "../trip/ItineraryTab.jsx";
 import NotesTab from "../trip/NotesTab.jsx";
 import SharePanel from "../trip/SharePanel.jsx";
 import { RTL_LANGUAGES, useLanguage, useRouteLines } from "../settings.js";
-import { dayRouteRequest, loadRoute } from "../trip/routes.js";
+import { dayRouteRequest, loadRoutes } from "../trip/routes.js";
 import { cellKey, dayLocation, dayWeather, loadForecast } from "../trip/weather.js";
 import WeatherTab from "../trip/WeatherTab.jsx";
 
@@ -59,12 +59,13 @@ function useRoutes(days, lodgings) {
 
   useEffect(() => {
     let cancelled = false;
-    const timer = setTimeout(async () => {
-      for (const [key, mode, points, date, language] of JSON.parse(signature)) {
-        const route = await loadRoute(mode, points, date, language);
-        if (cancelled) return;
-        if (route) setRoutes((prev) => ({ ...prev, [key]: route }));
-      }
+    const timer = setTimeout(() => {
+      const wanted = JSON.parse(signature).map(([key, mode, points, date, lang]) => ({ key, mode, points, date, lang }));
+      loadRoutes(
+        wanted,
+        (request, route) => route && setRoutes((prev) => ({ ...prev, [request.key]: route })),
+        () => cancelled,
+      );
     }, 800);
     return () => {
       cancelled = true;

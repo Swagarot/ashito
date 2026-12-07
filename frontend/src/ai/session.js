@@ -82,6 +82,27 @@ export function storeModel(name) {
   }
 }
 
+// Thinking on or off, as picked last on this device ("on" / "off"; nothing
+// stored = the server's default).
+const THINK_KEY = "ashito.ai.think";
+
+export function storedThink() {
+  try {
+    const value = localStorage.getItem(THINK_KEY);
+    return value === "on" ? true : value === "off" ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+export function storeThink(think) {
+  try {
+    localStorage.setItem(THINK_KEY, think ? "on" : "off");
+  } catch {
+    // Not remembered; fine.
+  }
+}
+
 // Whether the trip page's AI panel was hidden on purpose (it's open by
 // default on wide screens).
 const PANEL_KEY = "ashito.ai.panel";

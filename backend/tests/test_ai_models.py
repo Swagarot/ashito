@@ -1,6 +1,7 @@
 """Choosing a model per chat: GET /ai/models, the model on a new session, and
-switching mid-chat. With Ollama the list is what's installed on its server;
-here that server is faked at the HTTP session."""
+switching mid-chat; and the thinking switch (Ollama's thinking models). With
+Ollama the list is what's installed on its server; here that server is faked
+at the HTTP session."""
 import pytest
 import requests
 
@@ -11,7 +12,7 @@ from ashito.ai.ollama import OllamaProvider
 
 TAGS = {"models": [
     {"name": "qwen3:8b", "details": {"parameter_size": "8.2B"}, "capabilities": ["completion", "tools"]},
-    {"name": "gemma4:12b", "details": {"parameter_size": "11.9B"}, "capabilities": ["completion", "tools", "vision"]},
+    {"name": "gemma4:12b", "details": {"parameter_size": "11.9B"}, "capabilities": ["completion", "tools", "thinking"]},
     {"name": "llama2:7b", "details": {"parameter_size": "7B"}, "capabilities": ["completion"]},
     {"name": "nomic-embed-text", "capabilities": ["embedding"]},
 ]}
@@ -36,13 +37,22 @@ class Picky(FakeProvider):
             raise self.names
         return [{"name": n, "size": None} for n in self.names]
 
+    thinks = True
+    thought = []
+
     def with_model(self, model):
         other = Picky(model=model)
-        other.replies, other.calls = self.replies, self.calls
+        other.replies, other.calls, other.thinks = self.replies, self.calls, self.thinks
+        return other
+
+    def with_think(self, think):
+        other = Picky(model=self.model)
+        other.replies, other.calls, other.thinks = self.replies, self.calls, think
         return other
 
     def chat(self, system, messages, tools):
         Picky.used.append(self.model)
+        Picky.thought.append(self.thinks)
         return super().chat(system, messages, tools)
 
 
@@ -50,6 +60,7 @@ class Picky(FakeProvider):
 def picky(app, monkeypatch):
     fake = Picky(model="fake-qwen")
     monkeypatch.setattr(Picky, "used", [])
+    monkeypatch.setattr(Picky, "thought", [])
     monkeypatch.setattr(Picky, "names", ("fake-qwen", "fake-gemma"))
     monkeypatch.setitem(app.extensions, "ai", fake)
     ai.clear_models()
@@ -65,7 +76,8 @@ def test_ollama_lists_installed_models_that_can_call_tools(monkeypatch):
         return Response(TAGS)
     monkeypatch.setattr(ai.http.session, "get", get)
     ollama = OllamaProvider("http://h:11434/", "qwen3:8b")
-    assert ollama.models() == [{"name": "gemma4:12b", "size": "11.9B"}, {"name": "qwen3:8b", "size": "8.2B"}]
+    assert ollama.models() == [{"name": "gemma4:12b", "size": "11.9B", "thinking": True},
+                               {"name": "qwen3:8b", "size": "8.2B", "thinking": False}]
     assert seen == ["http://h:11434/api/tags"]
 
     # An older server doesn't say what a model can do: everything is listed.
@@ -92,7 +104,8 @@ def test_ollama_unreachable_is_a_provider_error(monkeypatch):
 def test_models_endpoint(client, alice, app, monkeypatch, picky):
     assert client.get("/ai/models").status_code == 401
     assert client.get("/ai/models", headers=alice).json == {
-        "default": "fake-qwen", "models": [{"name": "fake-qwen", "size": None}, {"name": "fake-gemma", "size": None}]}
+        "default": "fake-qwen", "think": True,
+        "models": [{"name": "fake-qwen", "size": None}, {"name": "fake-gemma", "size": None}]}
 
     # AI_MODELS narrows the list; the default stays first either way.
     monkeypatch.setitem(app.config, "AI_MODELS", "fake-gemma, something-else")
@@ -103,9 +116,10 @@ def test_models_endpoint(client, alice, app, monkeypatch, picky):
 
 def test_models_endpoint_without_a_choice(client, alice, app, monkeypatch):
     ai.clear_models()
-    assert client.get("/ai/models", headers=alice).json == {"default": None, "models": []}
+    assert client.get("/ai/models", headers=alice).json == {"default": None, "models": [], "think": True}
     monkeypatch.setitem(app.extensions, "ai", FakeProvider(model="only-one"))
-    assert client.get("/ai/models", headers=alice).json == {"default": "only-one", "models": [{"name": "only-one"}]}
+    assert client.get("/ai/models", headers=alice).json == {
+        "default": "only-one", "models": [{"name": "only-one"}], "think": True}
     ai.clear_models()
 
 
@@ -160,3 +174,52 @@ def test_a_model_no_longer_offered_falls_back_to_the_default(client, alice, app,
     client.post(f"/ai/sessions/{sid}/messages", json={"text": "hi"}, headers=alice)
     assert Picky.used == ["fake-qwen"]
     assert client.get(f"/ai/sessions/{sid}", headers=alice).json["model"] == "fake-qwen"
+
+
+# --- Thinking on or off -------------------------------------------------------------
+
+def test_ollama_only_says_think_when_it_is_off(monkeypatch):
+    sent = []
+
+    def post(url, json=None, headers=None, timeout=None):
+        sent.append(json)
+        return Response({"message": {"role": "assistant", "content": "ok"}, "done_reason": "stop"})
+    monkeypatch.setattr(ai.http.session, "post", post)
+    ollama = OllamaProvider("http://h:11434", "qwen3:8b")
+    ollama.chat("s", [], [])
+    quick = ollama.with_think(False)
+    quick.chat("s", [], [])
+    assert "think" not in sent[0] and sent[1]["think"] is False
+    assert ollama.think is True and ollama.with_think(True) is ollama and quick.model == "qwen3:8b"
+
+    built = ai.build_provider({"AI_PROVIDER": "ollama", "AI_BASE_URL": "http://h:11434", "AI_MODEL": "q",
+                               "AI_THINK": False})
+    assert built.think is False
+
+
+def test_thinking_switch_per_chat(client, alice, app, monkeypatch, picky):
+    sid = client.post("/ai/sessions", headers=alice).json["id"]
+    assert client.get(f"/ai/sessions/{sid}", headers=alice).json["think"] is True  # the server's default
+    picky.replies += [picky.text("One"), picky.text("Two"), picky.text("Three")]
+    client.post(f"/ai/sessions/{sid}/messages", json={"text": "hi"}, headers=alice)
+
+    res = client.patch(f"/ai/sessions/{sid}", json={"think": False}, headers=alice)
+    assert res.status_code == 200 and res.json["think"] is False and res.json["model"] == "fake-qwen"
+    client.post(f"/ai/sessions/{sid}/messages", json={"text": "again"}, headers=alice)
+
+    # Model and thinking together; no "Switched to" note for the thinking part alone.
+    client.patch(f"/ai/sessions/{sid}", json={"model": "fake-gemma", "think": True}, headers=alice)
+    client.post(f"/ai/sessions/{sid}/messages", json={"text": "more"}, headers=alice)
+    assert Picky.thought == [True, False, True] and Picky.used[-1] == "fake-gemma"
+    steps = client.get(f"/ai/sessions/{sid}", headers=alice).json["steps"]
+    assert [s["summary"] for s in steps if s["role"] == "notice"] == ["Switched to fake-gemma."]
+
+    assert client.patch(f"/ai/sessions/{sid}", json={"think": "no"}, headers=alice).status_code == 400
+
+
+def test_thinking_default_from_the_server_and_on_a_new_chat(client, alice, app, monkeypatch, picky):
+    monkeypatch.setitem(app.config, "AI_THINK", False)
+    assert client.get("/ai/models", headers=alice).json["think"] is False
+    assert client.post("/ai/sessions", headers=alice).json["think"] is False
+    assert client.post("/ai/sessions", json={"think": True}, headers=alice).json["think"] is True
+    assert client.post("/ai/sessions", json={"think": 1}, headers=alice).status_code == 400

@@ -103,6 +103,11 @@ class Provider(ABC):
         """This provider, talking to another of its models."""
         return self
 
+    def with_think(self, think):
+        """This provider with the model's thinking on or off, where it can be
+        switched (Ollama's thinking models)."""
+        return self
+
 
 def own_raw(message, provider_name):
     """The message's raw reply if this provider wrote it, else None."""

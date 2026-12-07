@@ -47,8 +47,26 @@ export async function loadRoute(mode, points, date = null, lang = "en") {
   }
   const value = route ? { ...route, key } : { key, none: true };
   memory.set(key, value);
-  set(key, value, idb).catch(() => {});
+  // incomplete: the transit service didn't answer for some ride. Good enough
+  // to show now, but not kept on the device, so the next visit asks again.
+  if (!value.incomplete) set(key, value, idb).catch(() => {});
   return value;
+}
+
+// Load several days' routes, a few at a time (one after the other made a long
+// trip's routes trickle in; all at once would trip the server's rate limit).
+// onRoute(request, route) is called as each one arrives; stop() true = give up.
+export async function loadRoutes(requests, onRoute, stop = () => false, atOnce = 3) {
+  const queue = [...requests];
+  const worker = async () => {
+    while (queue.length && !stop()) {
+      const request = queue.shift();
+      const route = await loadRoute(request.mode, request.points, request.date, request.lang);
+      if (stop()) return;
+      onRoute(request, route);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(atOnce, queue.length) }, worker));
 }
 
 // The request for one day: [start stay], its stops that have coordinates,

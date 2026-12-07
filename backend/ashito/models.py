@@ -387,6 +387,8 @@ class AiSession(db.Model):
     error: Mapped[str | None] = mapped_column(Text)
     provider: Mapped[str] = mapped_column(String(32))
     model: Mapped[str] = mapped_column(String(200))
+    # Thinking on or off for this chat; empty = the server's default (AI_THINK).
+    think: Mapped[bool | None] = mapped_column(Boolean)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 

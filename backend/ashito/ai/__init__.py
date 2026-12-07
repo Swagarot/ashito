@@ -6,7 +6,8 @@
   AI_PROVIDER=anthropic  Anthropic's API         (AI_API_KEY, AI_MODEL?, AI_EFFORT?)
 
   GET /ai/status   whether AI is on, and which provider and model
-  GET /ai/models   the models a chat can use (Ollama: what's installed there)
+  GET /ai/models   the models a chat can use (Ollama: what's installed there),
+                   which of them think, and whether thinking is on by default
   python -m ashito.ai.check   tries a tool call against the configured provider
 """
 import logging
@@ -50,7 +51,8 @@ def build_provider(config):
 
     if kind == "ollama":
         from .ollama import OllamaProvider
-        return OllamaProvider(base_url, model, num_ctx=config.get("AI_NUM_CTX") or 16384, timeout=timeout)
+        return OllamaProvider(base_url, model, num_ctx=config.get("AI_NUM_CTX") or 16384, timeout=timeout,
+                              think=config.get("AI_THINK", True))
     if kind == "openai":
         from .openai_compat import OpenAICompatProvider
         return OpenAICompatProvider(
@@ -128,14 +130,22 @@ def model_allowed(name):
 
 
 def provider_for(session):
-    """The provider set to the chat's own model. A model that's no longer
-    offered (removed, or left out of AI_MODELS since) falls back to the default."""
+    """The provider set to the chat's own model and thinking switch. A model
+    that's no longer offered (removed, or left out of AI_MODELS since) falls
+    back to the default."""
     provider = get_provider()
-    if provider is None or session.model == provider.model:
-        return provider
-    if not model_allowed(session.model):
-        return provider
-    return provider.with_model(session.model)
+    if provider is None:
+        return None
+    if session.model != provider.model and model_allowed(session.model):
+        provider = provider.with_model(session.model)
+    if session.think is not None:
+        provider = provider.with_think(session.think)
+    return provider
+
+
+def default_think():
+    """Whether chats think unless they say otherwise (AI_THINK)."""
+    return bool(current_app.config.get("AI_THINK", True))
 
 
 bp = Blueprint("ai", __name__, url_prefix="/ai")
@@ -158,8 +168,8 @@ def status():
 def models():
     provider = get_provider()
     if provider is None:
-        return jsonify({"default": None, "models": []})
-    return jsonify({"default": provider.model, "models": model_choices()})
+        return jsonify({"default": None, "models": [], "think": True})
+    return jsonify({"default": provider.model, "models": model_choices(), "think": default_think()})
 
 
 from . import api  # noqa: E402,F401  (the chat's routes, on the same blueprint)

@@ -5,7 +5,7 @@ import { useTrip } from "../store/hooks.js";
 import { refreshTrip } from "../store/store.js";
 import { useLanguage, useRouteLines } from "../settings.js";
 import { guessHomeCurrency, loadRates } from "../trip/currency.js";
-import { dayRouteRequest, loadRoute } from "../trip/routes.js";
+import { dayRouteRequest, loadRoutes } from "../trip/routes.js";
 import docCss from "../trip/trip-document.css?raw";
 import TripDocument from "../trip/TripDocument.jsx";
 
@@ -39,15 +39,11 @@ export default function PrintPage() {
   useEffect(() => {
     if (!days || !real) return;
     let cancelled = false;
-    (async () => {
-      for (const day of days) {
-        const req = dayRouteRequest(day, lang, lodgings ?? []);
-        if (!req) continue;
-        const route = await loadRoute(req.mode, req.points, req.date, req.lang);
-        if (cancelled) return;
-        if (route && !route.none) setRoutes((r) => ({ ...r, [day.id]: route }));
-      }
-    })();
+    loadRoutes(
+      days.map((day) => dayRouteRequest(day, lang, lodgings ?? [])).filter(Boolean),
+      (req, route) => route && !route.none && setRoutes((r) => ({ ...r, [req.dayId]: route })),
+      () => cancelled,
+    );
     return () => {
       cancelled = true;
     };

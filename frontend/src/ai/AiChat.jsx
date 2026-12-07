@@ -9,8 +9,10 @@ import {
   setAiFollow,
   storedModel,
   storedSession,
+  storedThink,
   storeModel,
   storeSession,
+  storeThink,
   useAiFollow,
   useAiModels,
 } from "./session.js";
@@ -49,6 +51,11 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
   const [picked, setPicked] = useState(storedModel);
   const modelNames = offered?.models.map((m) => m.name) ?? [];
   const model = session?.model ?? (modelNames.includes(picked) ? picked : (offered?.default ?? null));
+  // Thinking (models that reason before each step): the chat's own setting,
+  // else this device's last choice, else the server's default.
+  const [pickedThink, setPickedThink] = useState(storedThink);
+  const think = session?.think ?? pickedThink ?? offered?.think ?? true;
+  const canThink = Boolean(offered?.models.find((m) => m.name === model)?.thinking);
   const [sending, setSending] = useState(false);
   const lastSeq = useRef(0);
   const loading = useRef(false);
@@ -138,6 +145,7 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
       if (!id) {
         const body = tripId ? { trip_id: tripId } : {};
         if (model && model !== offered?.default) body.model = model;
+        if (canThink && think !== offered?.think) body.think = think;
         id = (await api("/ai/sessions", { method: "POST", body })).id;
         storeSession(tripId, id);
       }
@@ -151,9 +159,27 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
     storeModel(name === offered?.default ? null : name);
     setPicked(name);
     if (!session) return;
+    setSession((now) => now && { ...now, model: name });
     act(async () => {
-      await api(`/ai/sessions/${session.id}`, { method: "PATCH", body: { model: name } });
-      await load(session.id);
+      try {
+        await api(`/ai/sessions/${session.id}`, { method: "PATCH", body: { model: name } });
+      } finally {
+        await load(session.id); // what the server has, also when it said no
+      }
+    });
+  }
+
+  function pickThink(value) {
+    storeThink(value);
+    setPickedThink(value);
+    if (!session) return;
+    setSession((now) => now && { ...now, think: value }); // shown at once; the server confirms below
+    act(async () => {
+      try {
+        await api(`/ai/sessions/${session.id}`, { method: "PATCH", body: { think: value } });
+      } finally {
+        await load(session.id); // what the server has, also when it said no
+      }
     });
   }
 
@@ -304,6 +330,20 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
                 </option>
               ))}
             </select>
+          )}
+          {canThink && (
+            <label
+              className="ai-follow ai-think"
+              title="The model reasons before each step: better plans, but slower. Off is much quicker."
+            >
+              <input
+                type="checkbox"
+                checked={think}
+                disabled={busy || session?.status === "confirm"}
+                onChange={(e) => pickThink(e.target.checked)}
+              />
+              Think
+            </label>
           )}
           {session?.undoable > 0 && !busy && (
             <button type="button" className="link" onClick={undo}>

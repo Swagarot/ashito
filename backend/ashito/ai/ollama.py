@@ -15,12 +15,16 @@ from .http import function_tools, get_json, post_json, tool_call
 class OllamaProvider(Provider):
     name = "ollama"
 
-    def __init__(self, base_url, model, num_ctx=16384, timeout=300):
+    def __init__(self, base_url, model, num_ctx=16384, timeout=300, think=True):
         self.base_url = base_url.rstrip("/")
         self.url = self.base_url + "/api/chat"
         self.model = model
         self.num_ctx = num_ctx
         self.timeout = timeout
+        # Thinking models reason before every answer: better plans, but it's
+        # often most of the wait (measured on a 27b model: 15.8 s vs 4.9 s for
+        # the same question). False asks Ollama to skip it.
+        self.think = think
 
     def chat(self, system, messages, tools):
         body = {
@@ -31,6 +35,10 @@ class OllamaProvider(Provider):
         }
         if tools:
             body["tools"] = function_tools(tools)
+        if not self.think:
+            # Only ever sent as false: true is the model's own default, and
+            # Ollama refuses "think": true for a model that can't think.
+            body["think"] = False
         data = post_json("Ollama", self.url, body, timeout=self.timeout)
         return self.from_ollama(data)
 
@@ -45,7 +53,8 @@ class OllamaProvider(Provider):
             can = m.get("capabilities")
             if not m.get("name") or (isinstance(can, list) and "tools" not in can):
                 continue
-            out.append({"name": m["name"], "size": (m.get("details") or {}).get("parameter_size")})
+            out.append({"name": m["name"], "size": (m.get("details") or {}).get("parameter_size"),
+                        "thinking": isinstance(can, list) and "thinking" in can})
         return sorted(out, key=lambda m: m["name"])
 
     def with_model(self, model):
@@ -53,6 +62,13 @@ class OllamaProvider(Provider):
             return self
         other = copy.copy(self)
         other.model = model
+        return other
+
+    def with_think(self, think):
+        if bool(think) == self.think:
+            return self
+        other = copy.copy(self)
+        other.think = bool(think)
         return other
 
     def to_ollama(self, m):

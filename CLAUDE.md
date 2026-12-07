@@ -131,6 +131,19 @@ repo's git config); never the personal email.
   measured on Postgres with stand-in routes: ~2.5 kB stored for a city day
   (300 points), ~22 kB for 3000 points. Not tested against real ORS here
   (this PC has no ORS_API_KEY).
+- Think switch + route loading (2026-12-07, after Roye found the AI slow
+  on qwen3.8:27b): Ollama `"think": false` (only ever sent as false),
+  `Provider.with_think()`, `AI_THINK` (default true), `ai_sessions.think`
+  (nullable = server default; migration e1b7d4a9c5f6), `think` on POST /
+  PATCH sessions, `thinking` per model and `think` in `/ai/models`. UI: a
+  "Think" checkbox beside the model list for thinking models, remembered in
+  localStorage `ashito.ai.think`. Measured on qwen3.8:27b: one prompt 15.8 s
+  vs 4.9 s; a 3-stop day through the app in 31 s with thinking off.
+  Routes: the trip and print pages load 3 days at once (`loadRoutes`).
+  Transit stays ONE request at a time app-wide (`_upstream` lock):
+  Transitous answered alone in 0.2-0.6 s but 2-4 at once took 2-6 s each
+  and timed out. A day with an unanswered ride is `incomplete` and not
+  stored on the device. Not tested: 3 ORS requests at once (no key here).
 - Backups: the `backup` service (postgres:18.6-alpine, `docker/db-backup.sh`
   mounted read-only) dumps the DB daily at `BACKUP_TIME`, keeps
   `BACKUP_KEEP`, into `DATA_LOCATION/backups/ashito-db-*.dump`, and makes

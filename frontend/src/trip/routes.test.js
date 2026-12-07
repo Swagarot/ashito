@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dayRouteRequest, loadRoute, routeKey } from "./routes.js";
+import { dayRouteRequest, loadRoute, loadRoutes, routeKey } from "./routes.js";
 
 const ROUTE = { geometry: [[1, 2], [3, 4]], legs: [{ distance_m: 900, duration_s: 600 }], distance_m: 900, duration_s: 600 };
 let calls;
@@ -73,5 +73,29 @@ describe("dayRouteRequest", () => {
       dayId: "d1", mode: "walk", points: [[1, 2], [3, 4]], date: null, lang: "en", key: routeKey("walk", [[1, 2], [3, 4]]),
     });
     expect(dayRouteRequest({ ...day, stops: day.stops.slice(0, 2) })).toBe(null);
+  });
+});
+
+describe("loadRoutes (several days at once)", () => {
+  it("loads every day, a few at a time, and stops when told to", async () => {
+    let open = 0;
+    let most = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      open += 1;
+      most = Math.max(most, open);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      open -= 1;
+      return { status: 200, ok: true, json: async () => ROUTE };
+    }));
+    const requests = Array.from({ length: 8 }, (_, i) => ({ key: `k${i}`, mode: "walk", points: fresh() }));
+    const got = [];
+    await loadRoutes(requests, (request, route) => got.push([request.key, route.distance_m]));
+    expect(got.map(([key]) => key).sort()).toEqual(requests.map((r) => r.key).sort());
+    expect(most).toBe(3);
+
+    const later = Array.from({ length: 6 }, (_, i) => ({ key: `l${i}`, mode: "walk", points: fresh() }));
+    const seen = [];
+    await loadRoutes(later, (request) => seen.push(request.key), () => seen.length >= 1);
+    expect(seen.length).toBe(1);
   });
 });

@@ -89,6 +89,21 @@ def test_transit_leg_without_journey_is_none(client, alice, fake_transitous):
     assert res["parts"][-1]["mode"] == "NONE"  # drawn as a straight line
 
 
+def test_ride_the_service_did_not_answer_marks_the_day_incomplete(client, alice, fake_transitous, monkeypatch):
+    body = {"mode": "transit", "points": [[35.68, 139.76], [35.65, 139.70]], "date": "2026-10-17"}
+    assert client.post("/routes", json=body, headers=alice).json["incomplete"] is False
+
+    def down(service, url, params=None):
+        raise transit.UpstreamError("transitous: timed out")
+    monkeypatch.setattr(transit, "fetch_json", down)
+    other = {"mode": "transit", "points": [[35.60, 139.70], [35.61, 139.71]], "date": "2026-10-17"}
+    res = client.post("/routes", json=other, headers=alice).json
+    assert res["incomplete"] is True and res["legs"] == [None]
+    # "No journey exists" (see the test above) is a real answer, not incomplete.
+    monkeypatch.setattr(transit, "fetch_json", lambda service, url, params=None: {"itineraries": []})
+    assert client.post("/routes", json=other, headers=alice).json["incomplete"] is False
+
+
 def test_transit_is_cached_per_pair_and_date(client, alice, fake_transitous):
     body = {"mode": "transit", "points": [[35.68, 139.76], [35.65, 139.70]], "date": "2026-10-17"}
     client.post("/routes", json=body, headers=alice)

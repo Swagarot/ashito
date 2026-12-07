@@ -1,8 +1,8 @@
 """The chat's endpoints. A session belongs to the user who started it; nobody
 else (not even other people on the trip) can read or drive it.
 
-  POST /ai/sessions                  {trip_id?, model?}  start one (no trip_id: it may create a trip)
-  PATCH /ai/sessions/<id>            {model}     go on with another model (see GET /ai/models)
+  POST /ai/sessions                  {trip_id?, model?, think?}  start one (no trip_id: it may create a trip)
+  PATCH /ai/sessions/<id>            {model?, think?}  go on with another model, or thinking on/off
   GET  /ai/sessions?trip_id=...                  your sessions for a trip, newest first
   GET  /ai/sessions/<id>?after=<seq>             the session and its steps after seq (poll this)
   POST /ai/sessions/<id>/messages    {text}      say something; the AI works in the background
@@ -22,7 +22,7 @@ from ..extensions import db, limiter
 from ..models import AiChange, AiSession, AiStep, iso
 from ..trips import find_trip
 from ..validation import Bool, Text, json_body, load, parse_uuid
-from . import agent, bp, get_provider, model_allowed
+from . import agent, bp, default_think, get_provider, model_allowed
 from .tools import undo as undo_changes
 
 
@@ -73,6 +73,7 @@ def session_dict(session):
         "question": (session.pending or {}).get("question") if session.status == "confirm" else None,
         "provider": session.provider,
         "model": session.model,
+        "think": default_think() if session.think is None else session.think,
         "title": first,
         "last_seq": last,
         "undoable": undoable,
@@ -135,6 +136,12 @@ def chosen_model(name):
     return name
 
 
+def chosen_think(value):
+    if value is not None and not isinstance(value, bool):
+        abort(400, "think must be true or false")
+    return value
+
+
 @bp.post("/sessions")
 @jwt_required()
 @limiter.limit("30 per hour")
@@ -149,7 +156,8 @@ def create_session():
         require(trip, EDITOR)
         trip_id = trip.id
     session = AiSession(user_id=current_user_id(), trip_id=trip_id, status="idle",
-                        provider=provider.name, model=chosen_model(body.get("model")) or provider.model)
+                        provider=provider.name, model=chosen_model(body.get("model")) or provider.model,
+                        think=chosen_think(body.get("think")))
     db.session.add(session)
     db.session.commit()
     return jsonify(session_dict(session)), 201
@@ -184,13 +192,16 @@ def change_session(session_id):
     session = own_session(session_id)
     if session.status == "running":
         abort(409, "Wait for the AI to finish (or stop it) before changing the model.")
-    model = chosen_model(json_body().get("model"))
-    if model is None:
-        abort(400, "model is required")
-    if model != session.model:
+    body = json_body()
+    model, think = chosen_model(body.get("model")), chosen_think(body.get("think"))
+    if model is None and think is None:
+        abort(400, "model or think is required")
+    if think is not None:
+        session.think = think
+    if model is not None and model != session.model:
         session.model = model
         agent.add_step(session, "notice", summary=f"Switched to {model}.")
-        db.session.commit()
+    db.session.commit()
     return jsonify(session_dict(session))
 
 
