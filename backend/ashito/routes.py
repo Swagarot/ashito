@@ -9,9 +9,9 @@ POST /routes {"mode": "walk"|"bike"|"drive"|"transit", "points": [[lat, lng], ..
 
 The free OpenRouteService key allows about 200 route requests a day, so:
   - answers are kept for 30 days, keyed by mode + points: the same day's route
-    is only ever computed once unless its stops change. In memory for speed,
-    and in the database (saved_routes) so a restart or update doesn't ask for
-    them all again;
+    is only ever computed once unless its stops change. They're in the
+    database (saved_routes), so a restart or update doesn't ask for them all
+    again; reading one back is a single lookup by key, a millisecond or so;
   - the frontend asks only when a day's stops or mode change, and falls back
     to straight lines when this endpoint can't answer.
 The API key comes from the k8s Secret `openrouteservice` (env ORS_API_KEY). Without
@@ -22,10 +22,8 @@ import hashlib
 import json
 import logging
 import os
-import threading
 
 import requests
-from cachetools import TTLCache
 from flask import Blueprint, abort, jsonify
 from flask_jwt_extended import jwt_required
 from prometheus_client import Counter
@@ -49,8 +47,6 @@ ROUTE_CALLS = Counter("ashito_routes_upstream_requests_total", "Calls to OpenRou
 ROUTE_CACHE = Counter("ashito_routes_cache_total", "Route cache lookups", ["result"])
 
 KEEP = dt.timedelta(days=30)  # roads change slowly; a changed day has other points anyway
-_cache = TTLCache(maxsize=2000, ttl=KEEP.total_seconds())
-_lock = threading.Lock()
 log = logging.getLogger(__name__)
 
 
@@ -210,20 +206,13 @@ def route():
         date = Date().parse("date", body.get("date")) or dt.date.today()
         lang = body.get("lang") if body.get("lang") in LANGUAGES else "en"
         return jsonify(plan_day(points, date, lang))
-    cache_key = (mode, tuple(points))
-    with _lock:
-        if cache_key in _cache:
-            ROUTE_CACHE.labels("hit").inc()
-            return jsonify(_cache[cache_key])
     result = load_saved(mode, points)
     if result is not None:
         ROUTE_CACHE.labels("hit").inc()
-    else:
-        ROUTE_CACHE.labels("miss").inc()
-        result = fetch_route(mode, points)
-        if result is None:
-            abort(422, "No route found between these stops.")
-        save(mode, points, result)
-    with _lock:
-        _cache[cache_key] = result
+        return jsonify(result)
+    ROUTE_CACHE.labels("miss").inc()
+    result = fetch_route(mode, points)
+    if result is None:
+        abort(422, "No route found between these stops.")
+    save(mode, points, result)
     return jsonify(result)

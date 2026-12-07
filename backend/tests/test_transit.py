@@ -108,7 +108,6 @@ def test_road_routes_ask_for_a_wide_snap_radius(client, alice, monkeypatch):
 
     monkeypatch.setattr(routes.session, "post", fake_post)
     monkeypatch.setenv("ORS_API_KEY", "k")
-    routes._cache.clear()
     client.post("/routes", json={"mode": "drive", "points": [[35.5494, 139.7798], [35.6586, 139.7454]]}, headers=alice)
     assert sent["radiuses"] == [2000, 2000]
 

@@ -123,8 +123,9 @@ repo's git config); never the personal email.
   edits other settings. `ASHITO_SOURCE` overrides the download base (tests).
 - Saved routes (2026-12-07, Roye: "might as well store it"): table
   `saved_routes` (migration d8a4c1e6f3b2; key = sha256 of mode + rounded
-  points, result JSON, created_at). routes.py: memory TTLCache first, then
-  the database, then OpenRouteService; kept 30 days (`KEEP`), old rows
+  points, result JSON, created_at). routes.py: the database, then
+  OpenRouteService (the in-memory cache was removed at Roye's suggestion: a
+  read by key measured 0.8 ms); kept 30 days (`KEEP`), old rows
   deleted on each save; a failed save never loses the answer. Shared by all
   users on purpose. Transit stays memory-only (12 h, timetables). Size
   measured on Postgres with stand-in routes: ~2.5 kB stored for a city day

@@ -41,7 +41,6 @@ def ors(monkeypatch):
 
     monkeypatch.setattr(routes.session, "post", fake_post)
     monkeypatch.setenv("ORS_API_KEY", "test-key")
-    routes._cache.clear()
     return state
 
 
@@ -70,10 +69,9 @@ def test_route_is_cached(client, alice, ors):
     assert len(ors["calls"]) == 1
 
 
-def test_route_survives_a_restart(client, alice, ors, app):
+def test_saved_route_expires(client, alice, ors, app):
     first = client.post("/routes", json=BODY, headers=alice).json
-    routes._cache.clear()  # what a restart does to the in-memory copy
-    assert client.post("/routes", json=BODY, headers=alice).json == first
+    assert client.post("/routes", json=BODY, headers=alice).json == first  # from the database
     assert len(ors["calls"]) == 1
 
     # Past its 30 days: asked again, and the old row replaced.
@@ -81,7 +79,6 @@ def test_route_survives_a_restart(client, alice, ors, app):
         row = db.session.scalars(select(SavedRoute)).one()
         row.created_at = utcnow() - routes.KEEP - dt.timedelta(hours=1)
         db.session.commit()
-    routes._cache.clear()
     assert client.post("/routes", json=BODY, headers=alice).status_code == 200
     assert len(ors["calls"]) == 2
     with app.app_context():
