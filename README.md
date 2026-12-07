@@ -26,13 +26,14 @@ it, sign-up is closed: others get an account through a trip invite link you
 send them (or set `ALLOW_REGISTRATION=true`). Every setting is in `.env` (see
 the comments there); `docker-compose.yml` doesn't need editing.
 
-The backup and restore scripts (below) are optional. To use them, put them in
-a `scripts` folder next to `docker-compose.yml`:
+The update, backup and restore scripts (below) are optional. To use them, put
+them in a `scripts` folder next to `docker-compose.yml`:
 
 ```sh
 mkdir scripts && cd scripts
 curl -LO https://raw.githubusercontent.com/Swagarot/ashito/main/scripts/backup.sh
 curl -LO https://raw.githubusercontent.com/Swagarot/ashito/main/scripts/restore.sh
+curl -LO https://raw.githubusercontent.com/Swagarot/ashito/main/scripts/update.sh
 chmod +x *.sh && cd ..
 ```
 
@@ -206,6 +207,17 @@ a reverse proxy with a certificate, or a tunnel, to use it from your phone.
 ```sh
 docker compose pull        # the newest images (or the version in ASHITO_VERSION)
 docker compose up -d
+```
+
+Or with `scripts/update.sh`, which also fetches the version's
+`docker-compose.yml` (it changes now and then; the old one is kept as `.bak`)
+and tells you which new settings your `.env` doesn't have yet. It never
+changes your settings, apart from `ASHITO_VERSION` when you name a version:
+
+```sh
+scripts/update.sh --check  # what would change
+scripts/update.sh 0.0.2    # move to a version
+scripts/update.sh          # newest build of the version .env names
 ```
 
 Migrations run automatically on start, and there's a fresh database dump from

@@ -116,6 +116,11 @@ repo's git config); never the personal email.
   (in the image) drops to uid 10001 and runs flask:
   `docker compose exec server ashito set-password <email>`; config.py
   reads the key file when JWT_SECRET_KEY is empty.
+- `scripts/update.sh [version|--check]` (2026-12-07): for a no-clone
+  server. Downloads the tag's (or main's) docker-compose.yml (old: `.bak`)
+  and example.env, sets ASHITO_VERSION when a version is given (`.env.bak`),
+  lists example.env settings `.env` doesn't mention, then pull + up. Never
+  edits other settings. `ASHITO_SOURCE` overrides the download base (tests).
 - Backups: the `backup` service (postgres:18.6-alpine, `docker/db-backup.sh`
   mounted read-only) dumps the DB daily at `BACKUP_TIME`, keeps
   `BACKUP_KEEP`, into `DATA_LOCATION/backups/ashito-db-*.dump`, and makes
