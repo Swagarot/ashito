@@ -40,8 +40,9 @@ repo's git config); never the personal email.
 - Client IP: `TRUSTED_PROXIES` (default 0, ProxyFix off) and
   `TRUST_CF_CONNECTING_IP` (default off). The cluster version trusted one hop
   and CF-Connecting-IP always; the tests set both on (conftest).
-- Compose: `server` + `database` (postgres:18.6-alpine, TCP `pg_isready`
-  health check), settings in `.env` (template `example.env`). Data:
+- Compose: `server` + `database` (`ashito-postgres` since 0.0.2: the
+  official postgres:18.6-alpine plus `apk upgrade`; TCP `pg_isready`
+  health check) + `backup`, settings in `.env` (template `example.env`). Data:
   `DATA_LOCATION` (added 2026-11-29 for Roye's move to an LXC) holds
   `library/`, `postgres/` and `backups/`; `UPLOAD_LOCATION` /
   `DB_DATA_LOCATION` override their part (nested compose defaults); none set
@@ -80,8 +81,8 @@ repo's git config); never the personal email.
   JPEG/PNG/WEBP/GIF, Dockerfile apt upgrade + pip/setuptools/wheel, backup
   image `apk upgrade` + su-exec instead of gosu (Trivy: server debian 0,
   backup 0; Trivy's "setuptools 70.3.0" is stale metadata, installed 84.2).
-  The database container still uses the official postgres:18.6-alpine,
-  which lags on Alpine fixes (not exposed; no port). Efficiency: JPEG draft
+  (The database then still ran the plain postgres:18.6-alpine; replaced by
+  `ashito-postgres` in 0.0.2.) Efficiency: JPEG draft
   decode (48 MP upload 0.58 -> 0.24 s), thumb from the resized copy,
   history loaded once per agent step, index.html cached by mtime.
 - 0.0.2 work (2026-12-07, after Roye's Krakow test: 9 days, one stop each):
@@ -144,8 +145,8 @@ repo's git config); never the personal email.
   Transitous answered alone in 0.2-0.6 s but 2-4 at once took 2-6 s each
   and timed out. A day with an unanswered ride is `incomplete` and not
   stored on the device. Not tested: 3 ORS requests at once (no key here).
-- Backups: the `backup` service (postgres:18.6-alpine, `docker/db-backup.sh`
-  mounted read-only) dumps the DB daily at `BACKUP_TIME`, keeps
+- Backups: the `backup` service (`ashito-backup`, built from
+  postgres:18.6-alpine so pg_dump matches; `docker/db-backup.sh`) dumps the DB daily at `BACKUP_TIME`, keeps
   `BACKUP_KEEP`, into `DATA_LOCATION/backups/ashito-db-*.dump`, and makes
   one on start if the newest is over a day old. DB only (photos: disk/LXC
   backups or `scripts/backup.sh`). `restore.sh` takes either file (a
@@ -159,6 +160,36 @@ data and key, gunicorn runs as uid 10001. Tests: backend 243 + flake8,
 frontend 66 + lint. Re-verified the same way after the rename on 2026-11-27
 (DB user and name `ashito`, `/api/metrics` 404).
 
+Tests as of 0.0.4 (2026-12-07): backend 362 + flake8, frontend 80 + lint.
+This PC's `.env` has the Ollama server but no ORS_API_KEY, so real road
+routes can't be tested here (transit can: Transitous needs no key).
+
+## Releases
+
+Tags build the images (`.github/workflows/images.yml`); all three GHCR
+packages are public (checked with an anonymous pull each release). Roye's
+LXC runs a pinned version and updates with `bash scripts/update.sh <version>`.
+
+- **0.0.1** (2026-11-29): first published version. Hardening for hosting,
+  versions in the app, AI checks and nudges, Nominatim for named searches,
+  security headers.
+- **0.0.2** (2026-12-07): fuller days (`add_stops`, plan check), TravelBar
+  and line modes, passwords (change / forgot / reset / `ashito
+  set-password`), `ashito-postgres`, weekly rebuilds, the Ollama model
+  picker, `scripts/update.sh`.
+- **0.0.3** (2026-12-07): routes saved in the database; `update.sh` works
+  when started with `sh`.
+- **0.0.4** (2026-12-07): Think switch, three days' routes at once, transit
+  one at a time app-wide, incomplete transit days retried.
+
+Open: SMTP was only tested with a stand-in server (not real Gmail);
+"Waiting for another chat" not tried with 3 chats at once; gemma4:12b not
+re-run since 0.0.2; two old `ui-...@example.com` test accounts are still
+in the local DB (Roye hasn't said to delete them); a free hosted model
+(OpenRouter `:free`, 50 requests/day, 1,000 after a one-time $10) was
+discussed but not set up, and offering local + hosted models in one list
+would need a second provider.
+
 ## Rules
 
 - Never commit secrets, tokens, keys, personal data or internal IPs.
@@ -167,7 +198,8 @@ frontend 66 + lint. Re-verified the same way after the rename on 2026-11-27
 ## Plans
 
 1. **Done:** single-image self-hosted app (this repo), renamed to Ashito.
-2. **AI trip-planning agent** (agreed 2026-11-27, not built yet):
+2. **AI trip-planning agent** (agreed 2026-11-27; steps 1-3 built and in
+   use, web search and MCP still to do; the notes below are the history):
    - `backend/ashito/ai/`: one provider interface with three adapters, all
      configured in `.env` (feature off when unset): **Ollama** native API
      (Roye runs an Ollama server; set `num_ctx`, because the default context
@@ -182,7 +214,8 @@ frontend 66 + lint. Re-verified the same way after the rename on 2026-11-27
      AI-made items are marked; writes go through the normal code so
      `SyncColumns` update.
    - Runs as a background job with steps saved in the DB (gunicorn has 1
-     worker, 4 threads; a long request would block the app).
+     worker, 4 threads then, 8 since 0.0.2; a long request would block the
+     app).
    - **Step 1 done (2026-11-27):** `backend/ashito/ai/`: `base.py` (Message,
      ToolCall, Tool, Reply, Provider, ProviderError; messages round-trip
      through JSON), `ollama.py` (native, `num_ctx`, flags a full context),
@@ -279,12 +312,12 @@ frontend 66 + lint. Re-verified the same way after the rename on 2026-11-27
    revision; `--keep N`; restore asks, takes a safety backup first, then
    `dropdb`/`createdb` + `pg_restore` and a one-off container for `/data`).
    Tested round trip, retention, cancel, bad file; shellcheck clean.
-5. **Published images (2026-11-29, prepared, not yet pushed):**
-   `.github/workflows/images.yml` builds `ghcr.io/swagarot/ashito-server`
-   and `ashito-backup` (amd64 + arm64; frontend stage on $BUILDPLATFORM)
+5. **Done: published images** (first pushed 2026-11-29, see Releases):
+   `.github/workflows/images.yml` builds `ghcr.io/swagarot/ashito-server`,
+   `ashito-postgres` and `ashito-backup` (amd64 + arm64; frontend stage on $BUILDPLATFORM)
    on pushes to main (`latest`, `sha-*`) and `v*` tags (semver). Compose
    pulls them (`ASHITO_VERSION`, default latest) and reads `.env` with
    `env_file`, keeping only the DB wiring, volumes and port; in the repo
    `docker-compose.override.yml` (auto-loaded) adds `build:`. A server needs
-   only docker-compose.yml + .env (tested from an empty folder). GHCR
-   packages may need to be set public after the first publish.
+   only docker-compose.yml + .env (tested from an empty folder). New GHCR
+   packages have come out public so far (`ashito-postgres` did, unasked).
