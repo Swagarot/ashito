@@ -1,15 +1,24 @@
-# Builds the two images and publishes them on GitHub's registry, so a server
-# only needs docker-compose.yml and .env (no clone):
-#   ghcr.io/swagarot/ashito-server   the app (frontend + API)
-#   ghcr.io/swagarot/ashito-backup   the nightly database dumps
+# Builds the images and publishes them on GitHub's registry, so a server only
+# needs docker-compose.yml and .env (no clone):
+#   ghcr.io/swagarot/ashito-server     the app (frontend + API)
+#   ghcr.io/swagarot/ashito-postgres   PostgreSQL with the latest security fixes
+#   ghcr.io/swagarot/ashito-backup     the nightly database dumps
 # Tags: "latest" and the commit (sha-xxxxxxx) on every push to main; the
 # version (1.2.3 and 1.2) for a v1.2.3 tag. Pick one with ASHITO_VERSION.
+#
+# Every Monday the same code is built again, without any cached layers: the
+# base images (Debian, Alpine, Python, PostgreSQL) get security fixes between
+# our releases, and a rebuild is how the published images pick them up. Both
+# main ("latest") and the newest release (its version tags) are rebuilt; a
+# server gets them with: docker compose pull && docker compose up -d
 name: images
 
 on:
   push:
     branches: [main]
     tags: ["v*"]
+  schedule:
+    - cron: "17 3 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -17,17 +26,41 @@ permissions:
   packages: write
 
 jobs:
+  # What to build: the pushed commit or tag; on the weekly run, main and the
+  # newest release tag.
+  refs:
+    runs-on: ubuntu-latest
+    outputs:
+      refs: ${{ steps.pick.outputs.refs }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: pick
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            newest="$(git tag --list 'v*' --sort=-version:refname | head -n 1)"
+            if [ -n "$newest" ]; then refs="[\"main\", \"$newest\"]"; else refs='["main"]'; fi
+          else
+            refs="[\"$GITHUB_REF_NAME\"]"
+          fi
+          echo "refs=$refs" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: refs
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        include:
-          - image: ashito-server
-            dockerfile: Dockerfile
-          - image: ashito-backup
-            dockerfile: docker/backup.Dockerfile
+        ref: ${{ fromJSON(needs.refs.outputs.refs) }}
+        image:
+          - { name: ashito-server, dockerfile: Dockerfile }
+          - { name: ashito-postgres, dockerfile: docker/postgres.Dockerfile }
+          - { name: ashito-backup, dockerfile: docker/backup.Dockerfile }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.ref }}
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -35,31 +68,46 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Shown in the app's menu and /api/health: 0.0.1 for the v0.0.1 tag,
-      # main-<commit> for a push to main.
-      - id: version
-        run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="main-${GITHUB_SHA::7}"; fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
+      # The image tags, and the version shown in the app's menu and
+      # /api/health: 0.0.1 for the v0.0.1 tag, main-<commit> for main.
       - id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=sha
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+        env:
+          REF: ${{ matrix.ref }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image.name }}
+        run: |
+          image="$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')"
+          sha="$(git rev-parse --short=7 HEAD)"
+          case "$REF" in
+            v[0-9]*.[0-9]*.[0-9]*)
+              version="${REF#v}"
+              tags="$image:$version,$image:${version%.*}" ;;
+            main)
+              version="main-$sha"
+              tags="$image:latest,$image:sha-$sha" ;;
+            *)
+              # A manual run on another branch: its commit only, never "latest".
+              version="dev-$sha"
+              tags="$image:sha-$sha" ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: .
-          file: ${{ matrix.dockerfile }}
+          file: ${{ matrix.image.dockerfile }}
           # PCs and servers (amd64) and ARM boards / Apple-silicon hosts (arm64).
           platforms: linux/amd64,linux/arm64
           push: true
           build-args: |
-            APP_VERSION=${{ steps.version.outputs.version }}
+            APP_VERSION=${{ steps.meta.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.licenses=AGPL-3.0
+          # The weekly run exists to pick up new base images and packages:
+          # nothing cached, base images pulled fresh.
+          pull: true
+          no-cache: ${{ github.event_name == 'schedule' }}
+          cache-from: type=gha,scope=${{ matrix.image.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}

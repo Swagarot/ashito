@@ -282,6 +282,9 @@ def overview(trip):
     return "\n".join(lines)
 
 
+FULL_DAY_STOPS = 3  # fewer on a middle day of the trip = not a day's plan yet
+
+
 def plan_gaps(trip):
     """What's visibly missing from a planned trip: days without stops, nights
     without a stay. The agent shows these to the model when it says it's done
@@ -289,8 +292,15 @@ def plan_gaps(trip):
     if trip is None:
         return []
     days = live_days(trip)
-    gaps = [f"Day {n} ({day.date or 'no date'}) has no stops"
-            for n, day in enumerate(days, 1) if not live_stops(day)]
+    gaps = []
+    for n, day in enumerate(days, 1):
+        count = len(live_stops(day))
+        if count == 0:
+            gaps.append(f"Day {n} ({day.date or 'no date'}) has no stops")
+        elif count < FULL_DAY_STOPS and 1 < n < len(days):
+            # The first and last day may be short (arriving, leaving).
+            gaps.append(f"Day {n} ({day.date or 'no date'}) has only {count} stop{'s' if count > 1 else ''}: "
+                        f"a full day needs about {FULL_DAY_STOPS} or more (morning, midday, evening)")
     stays = [s for s in live(trip.lodgings) if s.check_in and s.check_out]
     dated = [d.date for d in days if d.date]
     if len(dated) > 1:
@@ -567,6 +577,19 @@ def place_in_day(changes, stop, day, position):
     return index + 1
 
 
+def by_time(stop, day):
+    """Where a new stop with a time belongs among the day's stops (1-based):
+    before the first one that's later. None (= the end) without a time. So a
+    dinner added after the rest of the day still ends up last, and a
+    breakfast added later ends up first."""
+    if stop.time is None:
+        return None
+    for i, other in enumerate(s for s in live_stops(day) if s is not stop):
+        if other.time is not None and other.time > stop.time:
+            return i + 1
+    return None
+
+
 def check_position(args):
     position = args.get("position")
     if position is not None and (not isinstance(position, int) or isinstance(position, bool) or position < 1):
@@ -583,10 +606,51 @@ def add_stop(ctx, args):
     stop = Stop(day_id=day.id, position=0, **data)
     changes.created(stop)
     db.session.flush()
-    at = place_in_day(changes, stop, day, position)
+    at = place_in_day(changes, stop, day, position if position is not None else by_time(stop, day))
     changes.commit()
     return {"ok": True, "ref": ref(stop), "day": args["day"], "position": at}, \
         f"Added {stop.name} to day {args['day']}", True
+
+
+MAX_STOPS_AT_ONCE = 8
+
+
+def add_stops(ctx, args):
+    """A whole day's stops in one call, in visiting order (one model step
+    instead of one per stop). A stop that can't be added is reported and the
+    rest still are."""
+    day = day_by_number(ctx, args.get("day"))
+    wanted = args.get("stops")
+    if not isinstance(wanted, list) or not wanted:
+        raise ToolError("stops must be a list of stops, each with a name (and lat, lng, osm_ref from search_places).")
+    if len(wanted) > MAX_STOPS_AT_ONCE:
+        raise ToolError(f"At most {MAX_STOPS_AT_ONCE} stops in one call.")
+    changes = Changes(ctx)
+    added, failed = [], []
+    for item in wanted:
+        if not isinstance(item, dict):
+            failed.append({"stop": str(item)[:80], "error": "must be an object with a name"})
+            continue
+        try:
+            data = load(STOP_FIELDS, data=pick(item, STOP_KEYS))
+        except ValidationError as e:
+            failed.append({"stop": str(item.get("name"))[:80], "error": str(e)})
+            continue
+        data.update({k: v for k, v in place_details(data.get("osm_ref")).items() if not data.get(k)})
+        stop = Stop(day_id=day.id, position=0, **data)
+        changes.created(stop)
+        db.session.flush()
+        place_in_day(changes, stop, day, by_time(stop, day))
+        added.append(stop)
+    if not added:
+        raise ToolError("No stop could be added: " + "; ".join(f"{f['stop']}: {f['error']}" for f in failed))
+    changes.commit()
+    result = {"ok": True, "day": args["day"], "refs": [ref(s) for s in added],
+              "added": [{"ref": ref(s), "name": s.name} for s in added]}
+    if failed:
+        result["failed"] = failed
+    names = ", ".join(s.name for s in added)
+    return result, f"Added {len(added)} stop{'s' if len(added) != 1 else ''} to day {args['day']}: {names}", True
 
 
 def update_stop(ctx, args):
@@ -796,6 +860,12 @@ register("add_stop", "Add a place to a day. Get lat/lng (and osm_ref) from searc
          schema({"day": DAY_NO, **PLACE, "time": {"type": "string", "description": "HH:MM arrival"},
                  "notes": STR, "position": {"type": "integer", "description": "1 = first; default last"}},
                 ["day", "name"]), add_stop)
+register("add_stops", "Add several places to one day in one call, in visiting order (morning to evening). Prefer "
+         "this to add_stop when filling a day. Search each place first for its lat, lng and osm_ref.",
+         schema({"day": DAY_NO, "stops": {
+             "type": "array", "maxItems": MAX_STOPS_AT_ONCE,
+             "items": schema({**PLACE, "time": {"type": "string", "description": "HH:MM arrival"}, "notes": STR},
+                             ["name"])}}, ["day", "stops"]), add_stops)
 register("update_stop", "Change a stop, or move it to another day or position.",
          schema({"stop": REF, "name": STR, "time": STR, "notes": STR, "lat": NUM, "lng": NUM, "address": STR,
                  "day": DAY_NO, "position": INT, "visited": {"type": "boolean"}}, ["stop"]), update_stop)

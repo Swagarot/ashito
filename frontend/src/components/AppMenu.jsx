@@ -1,7 +1,73 @@
+import { useState } from "react";
 import { Link } from "react-router";
+import { api } from "../api.js";
 import { useAuth } from "../auth/context.js";
 import { getTheme, LANGUAGES, setLanguage, setTheme, THEMES, useLanguage, useTheme } from "../settings.js";
 import { useSyncStatus } from "../store/hooks.js";
+
+// "Change password" in the menu: opens a small form. Changing it logs out
+// your other devices; this one stays in.
+function ChangePassword() {
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [state, setState] = useState(null); // null | "busy" | "done" | an error message
+
+  async function submit(e) {
+    e.preventDefault();
+    setState("busy");
+    try {
+      await api("/auth/password", { method: "POST", body: { current_password: current, new_password: next } });
+      setCurrent("");
+      setNext("");
+      setState("done");
+    } catch (err) {
+      setState(err.message || "Couldn't change the password.");
+    }
+  }
+
+  if (!open) {
+    return (
+      <button className="menu-item" onClick={() => setOpen(true)}>
+        <span aria-hidden="true">🔑</span> Change password
+      </button>
+    );
+  }
+  return (
+    <form className="menu-item menu-password" onSubmit={submit}>
+      <input
+        type="password"
+        required
+        placeholder="Current password"
+        aria-label="Current password"
+        autoComplete="current-password"
+        value={current}
+        onChange={(e) => setCurrent(e.target.value)}
+      />
+      <input
+        type="password"
+        required
+        minLength={8}
+        maxLength={128}
+        placeholder="New password (8+ characters)"
+        aria-label="New password"
+        autoComplete="new-password"
+        value={next}
+        onChange={(e) => setNext(e.target.value)}
+      />
+      {state === "done" && <p className="hint" role="status">Changed. Your other devices were logged out.</p>}
+      {state && state !== "busy" && state !== "done" && <p className="error" role="alert">{state}</p>}
+      <span className="menu-password-actions">
+        <button type="submit" className="primary" disabled={state === "busy"}>
+          {state === "busy" ? "Please wait…" : "Change"}
+        </button>
+        <button type="button" className="link" onClick={() => (setOpen(false), setState(null))}>
+          Close
+        </button>
+      </span>
+    </form>
+  );
+}
 
 // The app-wide settings, in one place: shown at the bottom of the trip page's
 // drawer, and in the header menu on the other pages.
@@ -55,6 +121,7 @@ export default function AppMenu({ onNavigate }) {
           </button>
         </div>
       )}
+      {user && <ChangePassword />}
       {user && (
         // E.g. a lost phone: ends the login on every device, this one too.
         <button className="menu-item" onClick={() => confirmLogout(logoutEverywhere)}>

@@ -66,6 +66,8 @@ def session_dict(session):
         "trip_id": str(session.trip_id) if session.trip_id else None,
         "status": session.status,
         "cancel_requested": session.cancel_requested,
+        # In line behind other chats: the server works on AI_MAX_JOBS at once.
+        "waiting": session.status == "running" and agent.is_waiting(session.id),
         "error": session.error,
         "question": (session.pending or {}).get("question") if session.status == "confirm" else None,
         "provider": session.provider,
@@ -111,6 +113,8 @@ def map_data(content):
                           if isinstance(r, dict) and r.get("lat") is not None]
     if isinstance(result.get("ref"), str):
         data["ref"] = result["ref"]
+    if isinstance(result.get("refs"), list):  # add_stops: several rows at once
+        data["refs"] = [r for r in result["refs"] if isinstance(r, str)]
     return data or None
 
 

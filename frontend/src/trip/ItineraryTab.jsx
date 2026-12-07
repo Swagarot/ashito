@@ -24,7 +24,8 @@ import { DayForm, StopForm } from "../components/forms.jsx";
 import { BikeIcon, CarIcon, DeleteIcon, DownIcon, EditIcon, GripIcon, TransitIcon, UpIcon, WalkIcon } from "../components/icons.jsx";
 import PlaceSearch from "../components/PlaceSearch.jsx";
 import { addDays, formatDay } from "../dates.js";
-import { centerOf, distanceKm, formatDistance, formatDuration } from "../geo.js";
+import { centerOf, estimateTravel, formatDistance, formatDuration } from "../geo.js";
+import { ROUTE_LINES, setRouteLines, useRouteLines } from "../settings.js";
 import { op } from "../store/ops.js";
 import { dispatch } from "../store/store.js";
 import { categoryIcon } from "./categories.js";
@@ -88,6 +89,7 @@ export default function ItineraryTab({ trip, near }) {
   return (
     <div className="tab-body">
       <Stays trip={trip} near={near} />
+      {days.length > 0 && <TravelBar trip={trip} />}
       <Itinerary trip={trip} near={near} />
       <button className="add-day" onClick={() => dispatch(op.createDay(trip.id, { date: suggestedDate() }))}>
         + Add day
@@ -95,6 +97,64 @@ export default function ItineraryTab({ trip, near }) {
     </div>
   );
 }
+
+// Above the days: how you get around on ALL days at once (each day keeps its
+// own switch for exceptions), and what the map draws between stops.
+function TravelBar({ trip }) {
+  const lines = useRouteLines();
+  const modes = new Set(trip.days.map((d) => d.travel_mode ?? "walk"));
+  const setAll = (mode) =>
+    trip.days
+      .filter((d) => (d.travel_mode ?? "walk") !== mode)
+      .forEach((d) => dispatch(op.updateDay(trip.id, d.id, { travel_mode: mode })));
+  return (
+    <div className="travel-bar">
+      <div className="travel-bar-item">
+        <span className="muted small">All days</span>
+        <div className="mode-switch" role="radiogroup" aria-label="How you get around on all days">
+          {Object.entries(TRAVEL_MODES).map(([value, { name, Icon }]) => {
+            // Filled only when every day uses it.
+            const chosen = modes.size === 1 && modes.has(value);
+            return (
+              <button
+                key={value}
+                role="radio"
+                aria-checked={chosen}
+                aria-label={`${name} on all days`}
+                title={`${name} on all days`}
+                onClick={() => !chosen && setAll(value)}
+              >
+                <Icon />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="travel-bar-item">
+        <span className="muted small">Lines</span>
+        <div className="mode-switch text" role="radiogroup" aria-label="Lines between stops on the map">
+          {Object.entries(ROUTE_LINES).map(([value, name]) => (
+            <button
+              key={value}
+              role="radio"
+              aria-checked={lines === value}
+              title={LINES_HELP[value]}
+              onClick={() => setRouteLines(value)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const LINES_HELP = {
+  off: "No lines between stops on the map",
+  straight: "Straight lines and estimated times (instant, works offline)",
+  real: "Real roads, travel times and transit rides (loads from the server)",
+};
 
 // --- Drag and drop -------------------------------------------------------------
 // Each day's stop list is a sortable list (dnd-kit). A stop dropped on another
@@ -196,6 +256,10 @@ function Day({ day, index, days, near, lodgings }) {
   const ends = dayEnds(day, lodgings);
   const points = dayPoints(day, lodgings);
   const sequence = points.map((p) => (p.kind === "stop" ? p.id : p.kind));
+  // Without a real route: the legs' estimates added up.
+  const estimate = points
+    .slice(1)
+    .reduce((sum, p, i) => sum + estimateTravel(points[i], p, day.travel_mode ?? "walk").seconds, 0);
   const legInto = (key) => {
     const i = sequence.indexOf(key);
     return route && i > 0 ? route.legs[i - 1] : null;
@@ -246,6 +310,11 @@ function Day({ day, index, days, near, lodgings }) {
               <a className="gmaps-link small" href={gmaps.url} target="_blank" rel="noreferrer">
                 Open in Google Maps ↗{gmaps.truncated && " (first 11 places)"}
               </a>
+            )}
+            {!route && estimate > 0 && (
+              <p className="muted small">
+                about {formatDuration(estimate)} {MODE_VERB[day.travel_mode ?? "walk"]} in total (estimate)
+              </p>
             )}
             {route && (
               <p className="muted small">
@@ -537,9 +606,8 @@ function StayRow({ stay, label }) {
   );
 }
 
-// Between two stops: travel time and distance along the real route, or the
-// straight-line distance when there's no route (offline before it was loaded,
-// daily quota used up).
+// Between two stops: travel time and distance along the real route, or an
+// estimate when there's no route.
 function Leg({ from, to, mode, leg }) {
   if (from.lat == null || to.lat == null) return null;
   if (leg?.steps) {
@@ -575,9 +643,12 @@ function Leg({ from, to, mode, leg }) {
       </li>
     );
   }
+  // No route (lines aren't set to "Routes", offline, or none exists): an
+  // estimate from the straight-line distance, marked with "about".
+  const guess = leg ? null : estimateTravel(from, to, mode);
   const text = leg
     ? `${formatDuration(leg.duration_s)} ${MODE_VERB[mode]} · ${formatDistance(leg.distance_m / 1000)}`
-    : `~${formatDistance(distanceKm(from, to))} straight line${mode === "transit" ? " (no transit found)" : ""}`;
+    : `about ${formatDuration(guess.seconds)} ${MODE_VERB[mode]} · ~${formatDistance(guess.km)}`;
   return (
     <li className="leg muted small">
       <span className="leg-line" aria-hidden="true" />

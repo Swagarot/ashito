@@ -35,9 +35,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend/ .
 COPY --from=frontend /src/dist /app/static
-# Gzip copies of the frontend files, served by WhiteNoise when the browser
-# accepts them (the main JS file: ~375 kB -> ~120 kB).
-RUN python -m whitenoise.compress --no-brotli /app/static
+# Compressed copies of the frontend files (Brotli and gzip), made once here;
+# WhiteNoise serves the smallest one the browser accepts.
+RUN python -m whitenoise.compress /app/static
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
@@ -55,7 +55,5 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health/ready', timeout=4)"
 
 ENTRYPOINT ["entrypoint.sh"]
-# One worker on purpose: rate-limit counters and metrics live in process
-# memory. Threads handle concurrent requests. No control socket: unused, and
-# the container's files are read-only (compose: read_only).
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "1", "--threads", "4", "--no-control-socket", "--access-logfile", "-", "wsgi:app"]
+# Workers, threads (WEB_THREADS) and the rest: backend/gunicorn.conf.py.
+CMD ["gunicorn", "wsgi:app"]

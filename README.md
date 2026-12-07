@@ -41,7 +41,7 @@ What you get:
 | Container | What it does |
 |---|---|
 | `ashito_server` | Serves the app and the API on port 8080, runs database migrations on start |
-| `ashito_postgres` | PostgreSQL 18; data in `DATA_LOCATION/postgres` |
+| `ashito_postgres` | PostgreSQL 18 (the official image plus current security fixes); data in `DATA_LOCATION/postgres` |
 | `ashito_backup` | Dumps the database every night into `DATA_LOCATION/backups` |
 
 ## Data and backups
@@ -132,7 +132,12 @@ All in `.env` (see `example.env` for every option):
 - `TRUSTED_PROXIES`: set to `1` when a reverse proxy (Caddy, nginx, Traefik)
   is in front, so the login rate limit sees real client IPs. Leave `0` when
   the app is reached directly.
-- `TRUST_CF_CONNECTING_IP`: `true` only behind a Cloudflare Tunnel.
+- `TRUST_CF_CONNECTING_IP`: `true` behind a Cloudflare Tunnel (leave
+  `TRUSTED_PROXIES` at 0), so rate limits count each visitor, not the tunnel.
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` and
+  `PUBLIC_URL`: password reset by email ("Forgot password?" on the login
+  page). Works with Gmail and an app password; see `example.env`.
+- `WEB_THREADS`: requests handled at once (default 8).
 
 ### AI (optional)
 
@@ -167,10 +172,19 @@ a reverse proxy with a certificate, or a tunnel, to use it from your phone.
 - **Browser:** a Content-Security-Policy lets pages run only Ashito's own
   scripts, and other sites can't frame it (clickjacking). Uploads are decoded
   only as JPEG, PNG, WebP or GIF.
-- **Images:** each build installs the base images' latest security updates;
-  scanned with Trivy before release.
-- **Sign-up** is closed after the first account (see `ALLOW_REGISTRATION`);
-  logins are rate-limited per IP.
+- **Images:** all three are rebuilt every Monday with the base images'
+  latest security updates (`latest` and the newest version); scanned with
+  Trivy before a release. Get them with
+  `docker compose pull && docker compose up -d`.
+- **Sign-up** is closed after the first account (see `ALLOW_REGISTRATION`).
+- **Logins** are rate-limited per IP, and each account allows 10 failed
+  tries per 15 minutes from anywhere, so switching IPs doesn't help a
+  guesser. (The other side of that: someone who knows your email can keep
+  new logins on your account blocked; devices already logged in keep
+  working.)
+- **Passwords:** change yours in the menu (your other devices are logged
+  out). Forgotten: a reset link by email when SMTP is set up, or
+  `docker compose exec server flask set-password you@example.com`.
 - **Put HTTPS in front** when it's reachable beyond your own network (Caddy,
   nginx, a Cloudflare Tunnel, Tailscale): logins and photo links travel in the
   requests. Set `TRUSTED_PROXIES=1` behind a proxy and consider

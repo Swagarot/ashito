@@ -6,7 +6,9 @@ import { ErrorMessage } from "../components/common.jsx";
 
 export default function LoginPage() {
   const { user, login, register } = useAuth();
-  const [mode, setMode] = useState("login"); // "login" | "register"
+  const [mode, setMode] = useState("login"); // "login" | "register" | "forgot"
+  const [canReset, setCanReset] = useState(false); // the server can mail reset links (SMTP set up)
+  const [mailed, setMailed] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
@@ -20,7 +22,10 @@ export default function LoginPage() {
 
   useEffect(() => {
     api("/auth/signup")
-      .then((res) => setSignupOpen(res.open))
+      .then((res) => {
+        setSignupOpen(res.open);
+        setCanReset(Boolean(res.reset));
+      })
       .catch(() => {});
   }, []);
 
@@ -36,7 +41,10 @@ export default function LoginPage() {
     setError(null);
     setBusy(true);
     try {
-      if (isRegister) await register(email.trim(), password, invite);
+      if (mode === "forgot") {
+        await api("/auth/forgot", { method: "POST", body: { email: email.trim() } });
+        setMailed(true);
+      } else if (isRegister) await register(email.trim(), password, invite);
       else await login(email.trim(), password);
     } catch (err) {
       setError(err);
@@ -54,7 +62,9 @@ export default function LoginPage() {
       <p className="muted">Plan trips day by day.</p>
 
       <div className="card auth-card">
-        {canRegister ? (
+        {mode === "forgot" ? (
+          <p className="hint">Enter your account's email and we'll send a link to choose a new password.</p>
+        ) : canRegister ? (
           <div className="tabs" role="tablist">
             <button role="tab" aria-selected={!isRegister} onClick={() => setMode("login")}>
               Log in
@@ -78,24 +88,42 @@ export default function LoginPage() {
               onChange={(e) => setEmail(e.target.value)}
             />
           </label>
-          <label>
-            Password
-            <input
-              type="password"
-              required
-              minLength={isRegister ? 8 : undefined}
-              maxLength={128}
-              // Tells password managers which kind of form this is.
-              autoComplete={isRegister ? "new-password" : "current-password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
+          {mode !== "forgot" && (
+            <label>
+              Password
+              <input
+                type="password"
+                required
+                minLength={isRegister ? 8 : undefined}
+                maxLength={128}
+                // Tells password managers which kind of form this is.
+                autoComplete={isRegister ? "new-password" : "current-password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+          )}
           {isRegister && <p className="hint">At least 8 characters.</p>}
+          {/* The same message whether or not the account exists. */}
+          {mailed && mode === "forgot" && (
+            <p className="hint" role="status">
+              If there's an account with that email, a link is on its way. It works for an hour.
+            </p>
+          )}
           <ErrorMessage error={error} />
-          <button type="submit" className="primary" disabled={busy}>
-            {busy ? "Please wait…" : isRegister ? "Create account" : "Log in"}
+          <button type="submit" className="primary" disabled={busy || (mode === "forgot" && mailed)}>
+            {busy ? "Please wait…" : mode === "forgot" ? "Send the link" : isRegister ? "Create account" : "Log in"}
           </button>
+          {canReset && mode === "login" && (
+            <button type="button" className="link" onClick={() => (setError(null), setMode("forgot"))}>
+              Forgot password?
+            </button>
+          )}
+          {mode === "forgot" && (
+            <button type="button" className="link" onClick={() => (setError(null), setMailed(false), setMode("login"))}>
+              Back to log in
+            </button>
+          )}
         </form>
       </div>
     </main>

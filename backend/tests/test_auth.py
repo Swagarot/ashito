@@ -77,8 +77,10 @@ def test_login_is_rate_limited_per_client_ip(client):
     register(client)
     ip_a = {"X-Forwarded-For": "203.0.113.1"}
     ip_b = {"X-Forwarded-For": "203.0.113.2"}
-    for _ in range(10):
-        assert login(client, password="wrong-password", headers=ip_a).status_code == 401
+    # (Different accounts each time: one account's own limit on failed
+    # logins is a separate rule, see test_passwords.py.)
+    for i in range(10):
+        assert login(client, email=f"guess{i}@example.com", headers=ip_a).status_code == 401
     # The 11th try in the same minute from the same IP is refused...
     assert login(client, headers=ip_a).status_code == 429
     # ...but another client IP (as seen through the proxy) is unaffected.
@@ -92,8 +94,8 @@ def test_rate_limit_uses_cloudflare_client_ip(client):
     # only CF-Connecting-IP tells visitors apart.
     register(client)
     same_proxy = {"X-Forwarded-For": "10.42.1.50"}
-    for _ in range(10):
-        login(client, password="wrong-password", headers={**same_proxy, "CF-Connecting-IP": "198.51.100.7"})
+    for i in range(10):
+        login(client, email=f"guess{i}@example.com", headers={**same_proxy, "CF-Connecting-IP": "198.51.100.7"})
     assert login(client, headers={**same_proxy, "CF-Connecting-IP": "198.51.100.7"}).status_code == 429
     assert login(client, headers={**same_proxy, "CF-Connecting-IP": "198.51.100.8"}).status_code == 200
 

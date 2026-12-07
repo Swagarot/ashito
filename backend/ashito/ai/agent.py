@@ -51,7 +51,8 @@ How to work:
 - Before adding a place, look it up with search_places and use its lat, lng and osm_ref. Never make up coordinates.
 - Make the changes yourself instead of describing them; take as many steps as the request needs.
 - For a trip of more than a day, decide the bases first and add a stay for each (add_stay): a general area in each base city with check-in/check-out dates covering every night, which the user later swaps for their real hotel. Then plan each day around that day's base; travel days move between bases.
-- Plan days people enjoy: not too many stops, nearby places together, sensible times, travel between them in mind.
+- Fill each day: a full day has 3 to 5 stops with times, covering the whole day. Something for the morning (breakfast or a cafe, or the first sight), a main activity and a place for lunch around midday, something for the afternoon, and dinner or something to do in the evening. One stop is not a day's plan. Only the arrival and departure days may be lighter. Keep a day's places near each other, in an order that makes sense on foot or by transit. If the user wants a relaxed or a packed trip, plan fewer or more.
+- Fill a day with one add_stops call (all its stops in order) rather than one add_stop per place: search the places first, then add them together.
 - Don't hold up the plan with questions. A rough time is enough ("second half of December" -> pick dates like Dec 16-29 of the coming December); when the user leaves something to you ("whatever fits", "you decide"), decide. Say in your reply what you assumed, so they can change it. Only ask first when you don't know where the trip goes at all.
 - Deleting something the user made asks them first. That is normal; carry on with their answer.
 - Keep your planning notes current with save_notes: the user's wishes, decisions, what's done and what's next. Earlier parts of a long conversation can be left out; the notes and the trip are what you'll still have, so update them whenever you learn something or finish part of the plan, and before your final reply.
@@ -108,6 +109,7 @@ def repair(session):
 _executor = None
 _executor_lock = threading.Lock()
 _running = set()  # session ids with a live job in this process
+_started = set()  # those of them a worker has picked up (the rest wait their turn)
 
 
 def executor(app):
@@ -123,6 +125,11 @@ def is_alive(session_id):
     return session_id in _running
 
 
+def is_waiting(session_id):
+    """Submitted, but every AI worker (AI_MAX_JOBS) is busy with another chat."""
+    return session_id in _running and session_id not in _started
+
+
 def start(session, approve=None):
     """Run the session's turn in the background (or right here in tests).
     `approve`: the user's answer to a pending confirmation."""
@@ -133,11 +140,13 @@ def start(session, approve=None):
     _running.add(session.id)
 
     def job():
+        _started.add(session.id)
         with app.app_context():
             try:
                 run(session.id, approve)
             finally:
                 _running.discard(session.id)
+                _started.discard(session.id)
                 db.session.remove()
     executor(app).submit(job)
 

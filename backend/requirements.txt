@@ -13,4 +13,5 @@ cachetools==7.2.2
 boto3==1.43.114
 Pillow==13.0.0
 whitenoise==6.9.0
+Brotli==1.2.1
 anthropic==2.14.0

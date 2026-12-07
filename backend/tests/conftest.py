@@ -3,7 +3,7 @@ import uuid
 
 import pytest
 
-from ashito import create_app
+from ashito import auth, create_app
 from ashito.extensions import db, limiter
 
 
@@ -30,6 +30,8 @@ def app():
         # The end-of-turn plan check adds a model call most scripted tests
         # don't expect (test_agent_checks.py turns it on).
         "AI_PLAN_CHECK": False,
+        # Mail is "sent" inside the request (tests replace mail.deliver).
+        "MAIL_INLINE": True,
     })
     with app.app_context():
         db.create_all()
@@ -46,6 +48,7 @@ def clean_state(app):
             db.session.execute(table.delete())
         db.session.commit()
         limiter.reset()
+        auth.clear_failures()
 
 
 @pytest.fixture

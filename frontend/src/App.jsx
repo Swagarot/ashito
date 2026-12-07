@@ -10,6 +10,7 @@ import LoginPage from "./pages/LoginPage.jsx";
 const TripPage = lazy(() => import("./pages/TripPage.jsx"));
 const TripsPage = lazy(() => import("./pages/TripsPage.jsx"));
 const JoinPage = lazy(() => import("./pages/JoinPage.jsx"));
+const ResetPage = lazy(() => import("./pages/ResetPage.jsx"));
 const PrintPage = lazy(() => import("./pages/PrintPage.jsx"));
 
 // Pages that need a logged-in user. While the stored token is still being
@@ -82,6 +83,7 @@ export default function App() {
       <Suspense fallback={<p className="muted center">Loading…</p>}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/reset/:token" element={<ResetPage />} />
         <Route
           path="/"
           element={

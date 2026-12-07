@@ -74,6 +74,7 @@ def create_app(overrides=None):
     app.register_blueprint(photos.bp)
     app.register_blueprint(sharing.bp)
     storage.register_cli(app)  # `flask storage-init`
+    auth.register_cli(app)  # `flask set-password <email>`
     ai.init_app(app)  # /ai/status; the provider from the AI_* settings
 
     register_error_handlers(app)

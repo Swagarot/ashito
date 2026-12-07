@@ -18,13 +18,20 @@ the user out of syncing. Rotation limits what a stolen token is worth without
 that.
 """
 import datetime as dt
+import hashlib
 import re
+import secrets
+import threading
 import uuid
 
+import click
+from cachetools import TTLCache
 from flask import Blueprint, current_app, jsonify
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from flask_jwt_extended import create_access_token, get_jti, get_jwt, get_jwt_identity, jwt_required
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from . import mail
 from .extensions import db, jwt, limiter
 from .models import AuthSession, User, utcnow
 from .validation import Text, ValidationError, json_body, load
@@ -130,7 +137,7 @@ def signup_open():
 def signup_info():
     """For the login page: show "Create account" to everyone, or only on an
     invite link."""
-    return jsonify({"open": signup_open()})
+    return jsonify({"open": signup_open(), "reset": mail.enabled()})
 
 
 @bp.post("/register")
@@ -161,15 +168,47 @@ def register():
     return token_response(user, status=201)
 
 
+# --- Failed logins per account ----------------------------------------------------
+# The per-IP limit on /login doesn't stop someone who switches IPs from
+# guessing one account's password. So each account (any email, existing or
+# not: no hint which ones exist) also gets a small number of failed tries per
+# 15 minutes. In memory, like the rate limits: one server process.
+MAX_FAILED_LOGINS = 10
+_failures = TTLCache(maxsize=10_000, ttl=15 * 60)
+_failures_lock = threading.Lock()
+
+
+def too_many_failures(email):
+    with _failures_lock:
+        return _failures.get(email, 0) >= MAX_FAILED_LOGINS
+
+
+def failed_login(email):
+    with _failures_lock:
+        _failures[email] = _failures.get(email, 0) + 1  # also restarts the 15 minutes
+
+
+def clear_failures(email=None):
+    with _failures_lock:
+        if email is None:
+            _failures.clear()
+        else:
+            _failures.pop(email, None)
+
+
 @bp.post("/login")
 @limiter.limit("10 per minute")
 def login():
     email, password = read_credentials()
+    if too_many_failures(email):
+        return jsonify({"error": "Too many failed logins for this account. Try again in 15 minutes."}), 429
     user = db.session.scalar(db.select(User).filter_by(email=email))
     password_hash = user.password_hash if user else DUMMY_HASH
     if not check_password_hash(password_hash, password) or user is None:
+        failed_login(email)
         # Same message for "no such user" and "wrong password".
         return jsonify({"error": "invalid email or password"}), 401
+    clear_failures(email)
     return token_response(user)
 
 
@@ -222,3 +261,109 @@ def logout_all():
         revoke(session, "logout_all")
     db.session.commit()
     return "", 204
+
+
+# --- Passwords: change, forgot, reset ------------------------------------------------
+
+def check_new_password(password):
+    if not isinstance(password, str) or len(password) < 8 or len(password) > 128:
+        raise ValidationError("the new password must be 8 to 128 characters")
+    return password
+
+
+def set_password(user, password, keep_session=None):
+    """Set it and log the account out everywhere (except `keep_session`):
+    whoever knew the old password loses their logins too."""
+    user.password_hash = generate_password_hash(password)
+    for session in db.session.scalars(db.select(AuthSession).filter_by(user_id=user.id, revoked_at=None)):
+        if keep_session is None or session.id != keep_session:
+            revoke(session, "password_changed")
+    clear_failures(user.email)
+
+
+@bp.post("/password")
+@limiter.limit("10 per hour")
+@jwt_required()
+def change_password():
+    user = db.session.get(User, current_user_id())
+    if user is None:
+        return jsonify({"error": "user not found"}), 401
+    data = json_body()
+    if not check_password_hash(user.password_hash, str(data.get("current_password") or "")):
+        return jsonify({"error": "The current password is wrong."}), 403
+    sid = get_jwt().get("sid")
+    set_password(user, check_new_password(data.get("new_password")), keep_session=uuid.UUID(sid) if sid else None)
+    db.session.commit()
+    return "", 204
+
+
+RESET_MINUTES = 60
+
+
+def reset_serializer():
+    return URLSafeTimedSerializer(current_app.config["JWT_SECRET_KEY"], salt="password-reset")
+
+
+def password_mark(user):
+    # Part of the token: once the password changes, older links stop working
+    # (so a link works once), without storing anything.
+    return hashlib.sha256(user.password_hash.encode()).hexdigest()[:16]
+
+
+def reset_token(user):
+    return reset_serializer().dumps({"u": str(user.id), "p": password_mark(user)})
+
+
+def user_for_reset(token):
+    try:
+        data = reset_serializer().loads(str(token), max_age=RESET_MINUTES * 60)
+        user = db.session.get(User, uuid.UUID(data["u"]))
+    except (BadSignature, SignatureExpired, KeyError, TypeError, ValueError):
+        return None
+    return user if user is not None and data.get("p") == password_mark(user) else None
+
+
+@bp.post("/forgot")
+@limiter.limit("5 per hour")
+def forgot_password():
+    """Mail a reset link. Answers the same whether or not the account exists
+    (no hint which emails are registered); the mail goes out in the background."""
+    if not mail.enabled():
+        return jsonify({"error": "Password reset by email isn't set up on this server. Ask its owner."}), 503
+    email = str(json_body().get("email") or "").strip().lower()
+    user = db.session.scalar(db.select(User).filter_by(email=email)) if EMAIL_RE.match(email) else None
+    if user is not None:
+        link = f"{current_app.config['PUBLIC_URL']}/reset/{reset_token(user)}"
+        mail.send(user.email, "Reset your Ashito password",
+                  f"Someone asked to reset the password of your Ashito account.\n\n"
+                  f"Choose a new password here (the link works once, for {RESET_MINUTES} minutes):\n{link}\n\n"
+                  "If that wasn't you, ignore this mail: nothing changes.\n")
+    return jsonify({"ok": True})
+
+
+@bp.post("/reset")
+@limiter.limit("10 per hour")
+def reset_password():
+    data = json_body()
+    user = user_for_reset(data.get("token"))
+    if user is None:
+        return jsonify({"error": "This reset link is invalid or has expired. Ask for a new one."}), 400
+    set_password(user, check_new_password(data.get("new_password")))
+    db.session.commit()
+    return "", 204
+
+
+def register_cli(app):
+    @app.cli.command("set-password")
+    @click.argument("email")
+    def set_password_command(email):
+        """Give an account a new random password (when mail isn't set up):
+        docker compose exec server flask set-password you@example.com"""
+        user = db.session.scalar(db.select(User).filter_by(email=email.strip().lower()))
+        if user is None:
+            raise click.ClickException(f"No account with the email {email}.")
+        password = secrets.token_urlsafe(12)
+        set_password(user, password)
+        db.session.commit()
+        click.echo(f"New password for {user.email}: {password}")
+        click.echo("They are logged out everywhere and should change it after logging in (menu, Change password).")

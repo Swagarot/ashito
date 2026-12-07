@@ -29,3 +29,16 @@ export function centerOf(points) {
   const lng = points.reduce((sum, p) => sum + p.lng, 0) / points.length;
   return { lat, lng };
 }
+
+// A rough travel time between two points without asking a routing service:
+// the straight-line distance, stretched for real streets, at a typical speed
+// in a city. Good enough to see whether a day fits; "Routes" gives real ones.
+const DETOUR = 1.3;
+const SPEED_KMH = { walk: 4.5, bike: 14, drive: 25, transit: 16 };
+const WAIT_MIN = { transit: 6, drive: 3 }; // waiting for a ride; parking
+
+export function estimateTravel(from, to, mode = "walk") {
+  const km = distanceKm(from, to) * DETOUR;
+  const seconds = (km / (SPEED_KMH[mode] ?? SPEED_KMH.walk)) * 3600 + (km > 0.3 ? (WAIT_MIN[mode] ?? 0) * 60 : 0);
+  return { km, seconds };
+}

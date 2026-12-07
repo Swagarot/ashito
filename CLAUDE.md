@@ -84,6 +84,26 @@ repo's git config); never the personal email.
   which lags on Alpine fixes (not exposed; no port). Efficiency: JPEG draft
   decode (48 MP upload 0.58 -> 0.24 s), thumb from the resized copy,
   history loaded once per agent step, index.html cached by mtime.
+- 0.0.2 work (2026-12-07, after Roye's Krakow test: 9 days, one stop each):
+  prompt says a full day is 3-5 stops (morning, midday + lunch, afternoon,
+  evening), `plan_gaps()` also flags middle days under `FULL_DAY_STOPS` (3;
+  first/last day may be short), tool `add_stops` (a day's stops in one
+  call, max 8, bad ones reported, `refs` for the map glow).
+  Itinerary `TravelBar`: transport for all days at once; "Lines"
+  Off / Straight (default) / Routes, per device (`ashito.routeLines`,
+  settings.js): /routes is only called on "Routes"; otherwise
+  `estimateTravel()` (geo.js: straight line x1.3 at a city speed).
+  Server: `backend/gunicorn.conf.py` (`WEB_THREADS`, default 8), Brotli
+  copies, session `waiting` when all `AI_MAX_JOBS` workers are busy.
+  Auth: 10 failed logins per account per 15 min (in memory, any IP),
+  `POST /auth/password` (other sessions revoked), `/auth/forgot` +
+  `/auth/reset` (itsdangerous token with a hash of the password hash, 1 h,
+  one use; needs SMTP_* and PUBLIC_URL, `mail.py`), `flask set-password`.
+  Images: `docker/postgres.Dockerfile` -> `ashito-postgres` (official image
+  + `apk upgrade`, su-exec as gosu; Trivy needs the old gosu removed in its
+  own layer), workflow rebuilds main and the newest tag every Monday with
+  no cache. Roye hosts behind a Cloudflare Tunnel
+  (`TRUST_CF_CONNECTING_IP=true`). Not done by choice: per-user AI caps.
 - Backups: the `backup` service (postgres:18.6-alpine, `docker/db-backup.sh`
   mounted read-only) dumps the DB daily at `BACKUP_TIME`, keeps
   `BACKUP_KEEP`, into `DATA_LOCATION/backups/ashito-db-*.dump`, and makes

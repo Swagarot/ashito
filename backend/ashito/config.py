@@ -74,6 +74,17 @@ class Config:
     # On: anyone who can reach the site.
     ALLOW_REGISTRATION = env_bool("ALLOW_REGISTRATION")
 
+    # Mail for password reset links (mail.py). Off unless SMTP_HOST is set.
+    SMTP_HOST = os.environ.get("SMTP_HOST", "").strip()
+    SMTP_PORT = env_int("SMTP_PORT", 587)
+    SMTP_USER = os.environ.get("SMTP_USER", "").strip()
+    SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
+    SMTP_FROM = os.environ.get("SMTP_FROM", "").strip()
+    # The address people open the app at, e.g. https://trips.example.com. Reset
+    # links are built from it, never from the request (a forged Host header
+    # could otherwise put an attacker's site into the mail).
+    PUBLIC_URL = os.environ.get("PUBLIC_URL", "").strip().rstrip("/")
+
     # The AI provider (see ai/__init__.py). Off unless AI_PROVIDER is set.
     AI_PROVIDER = os.environ.get("AI_PROVIDER", "")
     AI_MODEL = os.environ.get("AI_MODEL", "")

@@ -12,14 +12,14 @@ def register(client, email, **extra):
 
 
 def test_open_by_default_in_tests(client, alice):
-    assert client.get("/auth/signup").json == {"open": True}
+    assert client.get("/auth/signup").json["open"] is True
     assert register(client, "bob@example.com").status_code == 201
 
 
 def test_first_account_can_always_sign_up(client, closed):
-    assert client.get("/auth/signup").json == {"open": True}
+    assert client.get("/auth/signup").json["open"] is True
     assert register(client, "owner@example.com").status_code == 201
-    assert client.get("/auth/signup").json == {"open": False}
+    assert client.get("/auth/signup").json["open"] is False
 
 
 def test_closed_after_the_first_account(client, closed):

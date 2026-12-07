@@ -226,7 +226,9 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
         ))}
         {running && (
           <p className="ai-working" role="status">
-            Working<span className="ai-dots" aria-hidden="true" />
+            {/* waiting: the server is busy with other people's chats (AI_MAX_JOBS at once). */}
+            {session?.waiting ? "Waiting for another chat to finish" : "Working"}
+            <span className="ai-dots" aria-hidden="true" />
           </p>
         )}
         {session?.status === "confirm" && (

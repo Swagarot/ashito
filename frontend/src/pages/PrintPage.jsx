@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router";
 import { useAuth } from "../auth/context.js";
 import { useTrip } from "../store/hooks.js";
 import { refreshTrip } from "../store/store.js";
-import { useLanguage } from "../settings.js";
+import { useLanguage, useRouteLines } from "../settings.js";
 import { guessHomeCurrency, loadRates } from "../trip/currency.js";
 import { dayRouteRequest, loadRoute } from "../trip/routes.js";
 import docCss from "../trip/trip-document.css?raw";
@@ -35,8 +35,9 @@ export default function PrintPage() {
   // already on the device from viewing the trip, so these cost nothing.
   const days = trip?.days;
   const lodgings = trip?.lodgings;
+  const real = useRouteLines() === "real"; // like the trip page: real routes only when chosen
   useEffect(() => {
-    if (!days) return;
+    if (!days || !real) return;
     let cancelled = false;
     (async () => {
       for (const day of days) {
@@ -50,8 +51,8 @@ export default function PrintPage() {
     return () => {
       cancelled = true;
     };
-  }, [days, lodgings, lang]);
-  const routeFor = useCallback((day) => routes[day.id] ?? null, [routes]);
+  }, [days, lodgings, lang, real]);
+  const routeFor = useCallback((day) => (real ? (routes[day.id] ?? null) : null), [routes, real]);
 
   async function keepsake() {
     setSaving("Collecting photos…");

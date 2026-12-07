@@ -3,7 +3,7 @@ import L from "leaflet";
 import { MapContainer, Marker, Polyline, Tooltip, useMap, ZoomControl } from "react-leaflet";
 import { dayColor } from "../colors.js";
 import { distanceKm } from "../geo.js";
-import { effectiveTheme, useTheme } from "../settings.js";
+import { effectiveTheme, useRouteLines, useTheme } from "../settings.js";
 import { dayPoints } from "../trip/stays.js";
 import { useAiFollow } from "../ai/session.js";
 import { useTripView } from "../trip/context.js";
@@ -130,6 +130,7 @@ export default function TripMap({ days, trip }) {
   // Rows the AI just wrote glow (refs are id prefixes, see ai/chat.js).
   const glowing = (id) => Boolean(ai?.touched.some((ref) => id.startsWith(ref)));
   const aiWorking = Boolean(ai?.cursor || ai?.ghosts.length);
+  const lines = useRouteLines(); // "off" | "straight" | "real" (settings.js)
   useTheme(); // redraw lines when the theme changes
   const dark = effectiveTheme() !== "light";
   // Route lines get a light outline ("casing") underneath, like Google Maps:
@@ -228,7 +229,7 @@ export default function TripMap({ days, trip }) {
               })}
             </>
           ) : (
-            stops.length > 1 && (
+            lines !== "off" && points.length > 1 && (
               <Polyline
                 key="straight"
                 positions={points.map((s) => [s.lat, s.lng])}

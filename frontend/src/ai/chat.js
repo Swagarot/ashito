@@ -102,7 +102,7 @@ function spans(line) {
 // --- What the map shows while the AI works ------------------------------------------
 
 const WRITES = new Set([
-  "add_stop", "update_stop", "add_idea", "add_day", "update_day", "delete_item", "add_stay", "update_stay",
+  "add_stop", "add_stops", "update_stop", "add_idea", "add_day", "update_day", "delete_item", "add_stay", "update_stay",
 ]);
 
 function cursorLabel(call) {
@@ -116,6 +116,8 @@ function cursorLabel(call) {
       return "Looking at the trip";
     case "add_stop":
       return a.name ? `Adding ${a.name}` : "Adding a stop";
+    case "add_stops":
+      return `Adding ${a.stops?.length ?? "the"} stops to day ${a.day ?? ""}`.trim();
     case "add_idea":
       return a.name ? `Saving ${a.name}` : "Saving an idea";
     case "update_stop":
@@ -136,6 +138,8 @@ function cursorLabel(call) {
 // A point in a call's arguments: lat/lng, or a new trip's destination.
 function coordsOf(a) {
   if (a && typeof a.lat === "number" && typeof a.lng === "number") return { lat: a.lat, lng: a.lng };
+  // add_stops: where its last stop is.
+  if (a && Array.isArray(a.stops)) return coordsOf(a.stops.findLast((s) => coordsOf(s))) ?? null;
   if (a && typeof a.dest_lat === "number" && typeof a.dest_lng === "number") return { lat: a.dest_lat, lng: a.dest_lng };
   return null;
 }
@@ -144,6 +148,7 @@ function coordsOf(a) {
 // "Jerusalem" also finds towns of that name in the US, and pins there would
 // only confuse (and pull the map across the world).
 const GHOST_KM = 50;
+const MAX_STOPS_GLOWING = 8; // one add_stops call can write a whole day
 
 const nearest = (places, to) =>
   to ? places.reduce((best, p) => (distanceKm(p, to) < distanceKm(best, to) ? p : best)) : places[0];
@@ -187,6 +192,7 @@ export function aiActivity(steps, running, home = null) {
       if (WRITES.has(call.name) && !result.is_error) {
         const ref = result.data?.ref ?? call.arguments?.stop;
         if (typeof ref === "string") touched.push(ref);
+        for (const r of result.data?.refs ?? []) touched.push(r);
       }
     }
   }
@@ -194,6 +200,6 @@ export function aiActivity(steps, running, home = null) {
   return {
     cursor: where ? { ...where, label } : null,
     ghosts,
-    touched: touched.slice(-3),
+    touched: touched.slice(-MAX_STOPS_GLOWING),
   };
 }

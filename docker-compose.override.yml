@@ -5,6 +5,10 @@
 services:
   server:
     build: .
+  database:
+    build:
+      context: .
+      dockerfile: docker/postgres.Dockerfile
   backup:
     build:
       context: .

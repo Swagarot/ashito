@@ -124,3 +124,47 @@ applyTheme();
 
 // Hebrew is written right to left: the panel and search bar sit on the right.
 export const RTL_LANGUAGES = new Set(["he"]);
+
+// --- Lines between stops on the map -----------------------------------------------
+// "straight" (the default): a dashed straight line from stop to stop, with
+// estimated times: instant, works offline, costs nothing. "real": the actual
+// roads and transit rides, loaded from the server (trip/routes.js; the routing
+// service allows a limited number a day). "off": no lines. Per device.
+export const ROUTE_LINES = { off: "Off", straight: "Straight", real: "Routes" };
+
+const LINES_KEY = "ashito.routeLines";
+const linesListeners = new Set();
+let routeLines = (() => {
+  try {
+    const saved = localStorage.getItem(LINES_KEY);
+    if (saved && ROUTE_LINES[saved]) return saved;
+  } catch {
+    // fall through
+  }
+  return "straight";
+})();
+
+export function getRouteLines() {
+  return routeLines;
+}
+
+export function setRouteLines(value) {
+  if (!ROUTE_LINES[value] || value === routeLines) return;
+  routeLines = value;
+  try {
+    localStorage.setItem(LINES_KEY, value);
+  } catch {
+    // applies until reload
+  }
+  linesListeners.forEach((l) => l());
+}
+
+export function useRouteLines() {
+  return useSyncExternalStore(
+    (l) => {
+      linesListeners.add(l);
+      return () => linesListeners.delete(l);
+    },
+    getRouteLines,
+  );
+}

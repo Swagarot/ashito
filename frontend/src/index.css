@@ -1221,6 +1221,25 @@ button.menu-item:hover {
   width: 17px;
   height: 17px;
 }
+/* Words instead of icons (the "Lines" switch). */
+.mode-switch.text button {
+  width: auto;
+  padding: 0 10px;
+  font-size: 0.8rem;
+}
+/* Above the days: transport for all days, lines on the map. */
+.travel-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+  margin: 4px 0 10px;
+}
+.travel-bar-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 
 /* ---- Sync / update bars ---- */
 
@@ -2048,6 +2067,20 @@ button.ai-button:hover:not(:disabled) {
   margin-left: auto;
   display: flex;
   gap: 14px;
+}
+.menu-password {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.menu-password p {
+  margin: 0;
+}
+.menu-password-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
 }
 .menu-version {
   margin: 6px 12px 2px;

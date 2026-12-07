@@ -16,7 +16,7 @@ import IdeasTab from "../trip/IdeasTab.jsx";
 import ItineraryTab from "../trip/ItineraryTab.jsx";
 import NotesTab from "../trip/NotesTab.jsx";
 import SharePanel from "../trip/SharePanel.jsx";
-import { RTL_LANGUAGES, useLanguage } from "../settings.js";
+import { RTL_LANGUAGES, useLanguage, useRouteLines } from "../settings.js";
 import { dayRouteRequest, loadRoute } from "../trip/routes.js";
 import { cellKey, dayLocation, dayWeather, loadForecast } from "../trip/weather.js";
 import WeatherTab from "../trip/WeatherTab.jsx";
@@ -49,7 +49,10 @@ const isDesktop = () => window.matchMedia("(min-width: 900px)").matches;
 function useRoutes(days, lodgings) {
   const [routes, setRoutes] = useState({});
   const lang = useLanguage();
-  const requests = days.map((d) => dayRouteRequest(d, lang, lodgings)).filter(Boolean);
+  // Only when "Routes" is chosen (settings.js): otherwise the map and the
+  // itinerary use straight lines and estimates, and nothing is requested.
+  const real = useRouteLines() === "real";
+  const requests = real ? days.map((d) => dayRouteRequest(d, lang, lodgings)).filter(Boolean) : [];
   // A plain string as the effect's dependency: it only changes when some
   // day's stops or mode really change, not on every render.
   const signature = JSON.stringify(requests.map((r) => [r.key, r.mode, r.points, r.date, r.lang]));
@@ -71,11 +74,11 @@ function useRoutes(days, lodgings) {
 
   return useCallback(
     (day) => {
-      const request = dayRouteRequest(day, lang, lodgings);
+      const request = real ? dayRouteRequest(day, lang, lodgings) : null;
       const route = request && routes[request.key];
       return route && !route.none ? route : null;
     },
-    [routes, lang, lodgings],
+    [routes, lang, lodgings, real],
   );
 }
 
