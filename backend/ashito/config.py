@@ -32,6 +32,22 @@ def env_int(name, default):
         raise RuntimeError(f"{name} must be a whole number (got {value!r})")
 
 
+def secret_key():
+    """JWT_SECRET_KEY, or the key the container's entrypoint generated on first
+    start (DATA_DIR/secret_key). The server gets that one from the entrypoint;
+    reading the file here too lets `docker compose exec server ashito ...`
+    commands (set-password, see docker/ashito) work: they don't go through
+    the entrypoint."""
+    key = os.environ.get("JWT_SECRET_KEY")
+    if not key and os.environ.get("DATA_DIR"):
+        try:
+            with open(os.path.join(os.environ["DATA_DIR"], "secret_key")) as f:
+                key = f.read().strip()
+        except OSError:
+            pass
+    return key or None
+
+
 def env_bool(name, default=False):
     value = os.environ.get(name, "").strip().lower()
     if not value:
@@ -47,7 +63,7 @@ class Config:
 
     # Signs the login tokens. Anyone who knows it can mint a token for any
     # user, so in the cluster it comes from a Secret (see the Helm chart).
-    JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY")
+    JWT_SECRET_KEY = secret_key()
     # One long-lived token per device instead of short access + refresh tokens:
     # the app is meant to work offline for days, and a token that expires
     # mid-trip would lock the user out of syncing. Every online start swaps it
@@ -88,6 +104,9 @@ class Config:
     # The AI provider (see ai/__init__.py). Off unless AI_PROVIDER is set.
     AI_PROVIDER = os.environ.get("AI_PROVIDER", "")
     AI_MODEL = os.environ.get("AI_MODEL", "")
+    # Ollama only: the models people may pick in the chat, comma-separated.
+    # Empty = every installed model that can call tools.
+    AI_MODELS = os.environ.get("AI_MODELS", "")
     AI_BASE_URL = os.environ.get("AI_BASE_URL", "")
     AI_API_KEY = os.environ.get("AI_API_KEY", "")
     # Ollama only: the context window. Ollama's default is small and it

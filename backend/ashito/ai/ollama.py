@@ -6,15 +6,18 @@ on the version) and when a conversation outgrows it, Ollama silently drops the
 oldest messages, system prompt included. An agent with tool results fills
 that in a few turns, so the context is always set explicitly (AI_NUM_CTX).
 """
+import copy
+
 from .base import END, MAX_TOKENS, TOOL_CALLS, Message, Provider, Reply, own_raw
-from .http import function_tools, post_json, tool_call
+from .http import function_tools, get_json, post_json, tool_call
 
 
 class OllamaProvider(Provider):
     name = "ollama"
 
     def __init__(self, base_url, model, num_ctx=16384, timeout=300):
-        self.url = base_url.rstrip("/") + "/api/chat"
+        self.base_url = base_url.rstrip("/")
+        self.url = self.base_url + "/api/chat"
         self.model = model
         self.num_ctx = num_ctx
         self.timeout = timeout
@@ -30,6 +33,27 @@ class OllamaProvider(Provider):
             body["tools"] = function_tools(tools)
         data = post_json("Ollama", self.url, body, timeout=self.timeout)
         return self.from_ollama(data)
+
+    def models(self):
+        """What's installed on the Ollama server (GET /api/tags) and can call
+        tools: the agent works through tools, so chat-only and embedding
+        models are left out. Older servers don't say what a model can do;
+        then everything is listed."""
+        found = get_json("Ollama", self.base_url + "/api/tags").get("models") or []
+        out = []
+        for m in found:
+            can = m.get("capabilities")
+            if not m.get("name") or (isinstance(can, list) and "tools" not in can):
+                continue
+            out.append({"name": m["name"], "size": (m.get("details") or {}).get("parameter_size")})
+        return sorted(out, key=lambda m: m["name"])
+
+    def with_model(self, model):
+        if model == self.model:
+            return self
+        other = copy.copy(self)
+        other.model = model
+        return other
 
     def to_ollama(self, m):
         if m.role == "tool":

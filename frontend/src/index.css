@@ -2096,6 +2096,14 @@ button.ai-button:hover:not(:disabled) {
 .ai-follow input {
   margin: 0;
 }
+select.ai-model-pick {
+  min-width: 0;
+  max-width: 14rem;
+  margin-right: auto;
+  padding: 2px 4px;
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+}
 .ai-model {
   overflow: hidden;
   text-overflow: ellipsis;

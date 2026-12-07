@@ -98,12 +98,24 @@ repo's git config); never the personal email.
   Auth: 10 failed logins per account per 15 min (in memory, any IP),
   `POST /auth/password` (other sessions revoked), `/auth/forgot` +
   `/auth/reset` (itsdangerous token with a hash of the password hash, 1 h,
-  one use; needs SMTP_* and PUBLIC_URL, `mail.py`), `flask set-password`.
+  one use; needs SMTP_* and PUBLIC_URL, `mail.py`), `ashito set-password`.
   Images: `docker/postgres.Dockerfile` -> `ashito-postgres` (official image
   + `apk upgrade`, su-exec as gosu; Trivy needs the old gosu removed in its
   own layer), workflow rebuilds main and the newest tag every Monday with
   no cache. Roye hosts behind a Cloudflare Tunnel
   (`TRUST_CF_CONNECTING_IP=true`). Not done by choice: per-user AI caps.
+- Model picker (2026-12-07, Roye's ask before 0.0.2): `Provider.models()` /
+  `with_model()` (Ollama: `/api/tags`, only models with the `tools`
+  capability), `GET /ai/models` (60 s cache, `AI_MODELS` allow-list),
+  `model` on `POST /ai/sessions`, `PATCH /ai/sessions/<id>` (adds a
+  "Switched to" notice), `provider_for(session)` in the agent (a model no
+  longer offered falls back to AI_MODEL). UI: a select beside Send, only
+  when there are 2+ models; last pick in localStorage `ashito.ai.model`.
+  Found while testing: `docker compose exec` runs as root without
+  DAC_OVERRIDE, so it can't read `/data/secret_key`; `docker/ashito`
+  (in the image) drops to uid 10001 and runs flask:
+  `docker compose exec server ashito set-password <email>`; config.py
+  reads the key file when JWT_SECRET_KEY is empty.
 - Backups: the `backup` service (postgres:18.6-alpine, `docker/db-backup.sh`
   mounted read-only) dumps the DB daily at `BACKUP_TIME`, keeps
   `BACKUP_KEEP`, into `DATA_LOCATION/backups/ashito-db-*.dump`, and makes

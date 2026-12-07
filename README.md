@@ -157,6 +157,10 @@ as `host.docker.internal`. With Ollama, keep `AI_NUM_CTX` large enough
 (default 16384): Ollama silently drops the oldest messages when a
 conversation outgrows it.
 
+With Ollama the chat has a list of the models installed on that server (the
+ones that support tool calling), so you can switch per chat; `AI_MODEL` is
+the one selected at first, and `AI_MODELS` limits the list.
+
 Offline use and installing the app need HTTPS (or `localhost`): put it behind
 a reverse proxy with a certificate, or a tunnel, to use it from your phone.
 
@@ -184,7 +188,7 @@ a reverse proxy with a certificate, or a tunnel, to use it from your phone.
   working.)
 - **Passwords:** change yours in the menu (your other devices are logged
   out). Forgotten: a reset link by email when SMTP is set up, or
-  `docker compose exec server flask set-password you@example.com`.
+  `docker compose exec server ashito set-password you@example.com`.
 - **Put HTTPS in front** when it's reachable beyond your own network (Caddy,
   nginx, a Cloudflare Tunnel, Tailscale): logins and photo links travel in the
   requests. Set `TRUSTED_PROXIES=1` behind a proxy and consider

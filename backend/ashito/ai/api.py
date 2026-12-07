@@ -1,7 +1,8 @@
 """The chat's endpoints. A session belongs to the user who started it; nobody
 else (not even other people on the trip) can read or drive it.
 
-  POST /ai/sessions                  {trip_id?}  start one (no trip_id: it may create a trip)
+  POST /ai/sessions                  {trip_id?, model?}  start one (no trip_id: it may create a trip)
+  PATCH /ai/sessions/<id>            {model}     go on with another model (see GET /ai/models)
   GET  /ai/sessions?trip_id=...                  your sessions for a trip, newest first
   GET  /ai/sessions/<id>?after=<seq>             the session and its steps after seq (poll this)
   POST /ai/sessions/<id>/messages    {text}      say something; the AI works in the background
@@ -21,7 +22,7 @@ from ..extensions import db, limiter
 from ..models import AiChange, AiSession, AiStep, iso
 from ..trips import find_trip
 from ..validation import Bool, Text, json_body, load, parse_uuid
-from . import agent, bp, get_provider
+from . import agent, bp, get_provider, model_allowed
 from .tools import undo as undo_changes
 
 
@@ -125,6 +126,15 @@ def provider_or_503():
     return provider
 
 
+def chosen_model(name):
+    """The model a chat asked for, checked against what this server offers."""
+    if name is None:
+        return None
+    if not isinstance(name, str) or not model_allowed(name):
+        abort(400, "That model isn't available on this server.")
+    return name
+
+
 @bp.post("/sessions")
 @jwt_required()
 @limiter.limit("30 per hour")
@@ -139,7 +149,7 @@ def create_session():
         require(trip, EDITOR)
         trip_id = trip.id
     session = AiSession(user_id=current_user_id(), trip_id=trip_id, status="idle",
-                        provider=provider.name, model=provider.model)
+                        provider=provider.name, model=chosen_model(body.get("model")) or provider.model)
     db.session.add(session)
     db.session.commit()
     return jsonify(session_dict(session)), 201
@@ -165,6 +175,23 @@ def get_session(session_id):
         select(AiStep).where(AiStep.session_id == session.id, AiStep.seq > after).order_by(AiStep.seq)
     )
     return jsonify({**session_dict(session), "steps": [step_dict(s) for s in steps]})
+
+
+@bp.patch("/sessions/<uuid:session_id>")
+@jwt_required()
+def change_session(session_id):
+    provider_or_503()
+    session = own_session(session_id)
+    if session.status == "running":
+        abort(409, "Wait for the AI to finish (or stop it) before changing the model.")
+    model = chosen_model(json_body().get("model"))
+    if model is None:
+        abort(400, "model is required")
+    if model != session.model:
+        session.model = model
+        agent.add_step(session, "notice", summary=f"Switched to {model}.")
+        db.session.commit()
+    return jsonify(session_dict(session))
 
 
 MESSAGE = {"text": Text(4000, required=True)}

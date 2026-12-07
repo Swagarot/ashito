@@ -38,8 +38,8 @@ COPY --from=frontend /src/dist /app/static
 # Compressed copies of the frontend files (Brotli and gzip), made once here;
 # WhiteNoise serves the smallest one the browser accepts.
 RUN python -m whitenoise.compress /app/static
-COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+COPY docker/entrypoint.sh docker/ashito /usr/local/bin/
+RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/ashito
 
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION \

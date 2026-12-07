@@ -6,10 +6,12 @@
   AI_PROVIDER=anthropic  Anthropic's API         (AI_API_KEY, AI_MODEL?, AI_EFFORT?)
 
   GET /ai/status   whether AI is on, and which provider and model
+  GET /ai/models   the models a chat can use (Ollama: what's installed there)
   python -m ashito.ai.check   tries a tool call against the configured provider
 """
 import logging
 
+from cachetools import TTLCache
 from flask import Blueprint, current_app, jsonify
 from flask_jwt_extended import jwt_required
 
@@ -85,6 +87,57 @@ def get_provider():
     return current_app.extensions.get("ai")
 
 
+# --- Choosing a model per chat -----------------------------------------------------
+#
+# AI_MODEL is the default. With Ollama, a chat can use any other model that's
+# installed on that server and can call tools (or only those in AI_MODELS,
+# when set), picked in the chat's header. The other providers have the one.
+
+_models = TTLCache(maxsize=1, ttl=60)  # the server's list; asked at most once a minute
+
+
+def clear_models():
+    _models.clear()
+
+
+def model_choices():
+    """The models a chat may use, the default first: [{"name", "size"?}]."""
+    provider = get_provider()
+    if provider is None:
+        return []
+    if "list" not in _models:
+        try:
+            found = provider.models()
+        except ProviderError as e:
+            log.warning("Can't list the AI models: %s", e)
+            return [{"name": provider.model}]  # not cached: asked again next time
+        _models["list"] = found
+    found = _models["list"]
+    if found is None:
+        return [{"name": provider.model}]
+    only = [m.strip() for m in (current_app.config.get("AI_MODELS") or "").split(",") if m.strip()]
+    if only:
+        found = [m for m in found if m["name"] in only]
+    rest = [m for m in found if m["name"] != provider.model]
+    default = next((m for m in found if m["name"] == provider.model), {"name": provider.model})
+    return [default] + rest
+
+
+def model_allowed(name):
+    return any(m["name"] == name for m in model_choices())
+
+
+def provider_for(session):
+    """The provider set to the chat's own model. A model that's no longer
+    offered (removed, or left out of AI_MODELS since) falls back to the default."""
+    provider = get_provider()
+    if provider is None or session.model == provider.model:
+        return provider
+    if not model_allowed(session.model):
+        return provider
+    return provider.with_model(session.model)
+
+
 bp = Blueprint("ai", __name__, url_prefix="/ai")
 
 
@@ -98,6 +151,15 @@ def status():
             body["error"] = "AI is set up incorrectly on the server; see its log."
         return jsonify(body)
     return jsonify({"enabled": True, "provider": provider.name, "model": provider.model})
+
+
+@bp.get("/models")
+@jwt_required()
+def models():
+    provider = get_provider()
+    if provider is None:
+        return jsonify({"default": None, "models": []})
+    return jsonify({"default": provider.model, "models": model_choices()})
 
 
 from . import api  # noqa: E402,F401  (the chat's routes, on the same blueprint)

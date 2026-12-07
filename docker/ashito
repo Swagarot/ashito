@@ -1,0 +1,12 @@
+#!/bin/sh
+# Admin commands inside the running container, e.g.
+#   docker compose exec server ashito set-password you@example.com
+# `docker compose exec` starts as root, and the container's root has no right
+# to read other users' files (cap_drop), the generated secret key included. So
+# this switches to the app's user first, like the entrypoint, then runs flask.
+set -eu
+if [ "$(id -u)" = "0" ]; then
+  export HOME=/home/ashito
+  exec setpriv --reuid=10001 --regid=10001 --init-groups "$0" "$@"
+fi
+exec flask "$@"

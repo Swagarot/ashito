@@ -379,9 +379,13 @@ def summary_of(content):
 
 
 def turn(session, approve=None):
-    provider = current_app.extensions.get("ai")
+    from . import provider_for
+    provider = provider_for(session)
     if provider is None:
         return finish(session, "failed", error="AI is turned off on the server.")
+    if provider.model != session.model:
+        session.model = provider.model  # its own is gone: say which one answers
+        db.session.commit()
 
     if approve is not None:
         pending = session.pending or {}

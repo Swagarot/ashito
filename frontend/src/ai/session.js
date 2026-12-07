@@ -43,6 +43,45 @@ export function useAiStatus() {
   return status;
 }
 
+// The models a chat can use: { default, models: [{ name, size }] }. More than
+// one only with Ollama (what's installed on its server). Asked once per page load.
+let modelsPromise = null;
+export function useAiModels() {
+  const [models, setModels] = useState(null);
+  useEffect(() => {
+    modelsPromise ??= api("/ai/models").catch(() => {
+      modelsPromise = null; // try again next time
+      return null;
+    });
+    let live = true;
+    modelsPromise.then((m) => live && setModels(m));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return models;
+}
+
+// The model picked last on this device: new chats start with it.
+const MODEL_KEY = "ashito.ai.model";
+
+export function storedModel() {
+  try {
+    return localStorage.getItem(MODEL_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function storeModel(name) {
+  try {
+    if (name) localStorage.setItem(MODEL_KEY, name);
+    else localStorage.removeItem(MODEL_KEY);
+  } catch {
+    // Not remembered; fine.
+  }
+}
+
 // Whether the trip page's AI panel was hidden on purpose (it's open by
 // default on wide screens).
 const PANEL_KEY = "ashito.ai.panel";

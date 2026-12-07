@@ -5,7 +5,15 @@ import { ErrorMessage } from "../components/common.jsx";
 import { useStore } from "../store/hooks.js";
 import { refreshList, refreshTrip } from "../store/store.js";
 import { aiActivity, changedTrip, chatItems, parseAnswer } from "./chat.js";
-import { setAiFollow, storedSession, storeSession, useAiFollow } from "./session.js";
+import {
+  setAiFollow,
+  storedModel,
+  storedSession,
+  storeModel,
+  storeSession,
+  useAiFollow,
+  useAiModels,
+} from "./session.js";
 
 // The AI chat. Two places use it:
 // - the trips page (no tripId): plan a new trip from scratch. As soon as the
@@ -35,6 +43,12 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
   const [text, setText] = useState("");
   const [error, setError] = useState(null);
   const follow = useAiFollow();
+  // The model: the chat's own once it exists, else the one picked last on
+  // this device (if the server still offers it), else the server's default.
+  const offered = useAiModels();
+  const [picked, setPicked] = useState(storedModel);
+  const modelNames = offered?.models.map((m) => m.name) ?? [];
+  const model = session?.model ?? (modelNames.includes(picked) ? picked : (offered?.default ?? null));
   const [sending, setSending] = useState(false);
   const lastSeq = useRef(0);
   const loading = useRef(false);
@@ -122,13 +136,26 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
     act(async () => {
       let id = session?.id;
       if (!id) {
-        id = (await api("/ai/sessions", { method: "POST", body: tripId ? { trip_id: tripId } : {} })).id;
+        const body = tripId ? { trip_id: tripId } : {};
+        if (model && model !== offered?.default) body.model = model;
+        id = (await api("/ai/sessions", { method: "POST", body })).id;
         storeSession(tripId, id);
       }
       await api(`/ai/sessions/${id}/messages`, { method: "POST", body: { text: message } });
       setText("");
       await load(id, !session);
     });
+
+  // Another model: for this chat from its next message on, and for new chats.
+  function pickModel(name) {
+    storeModel(name === offered?.default ? null : name);
+    setPicked(name);
+    if (!session) return;
+    act(async () => {
+      await api(`/ai/sessions/${session.id}`, { method: "PATCH", body: { model: name } });
+      await load(session.id);
+    });
+  }
 
   const confirm = (approve) =>
     act(async () => {
@@ -169,12 +196,14 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
   const examples = tripId ? TRIP_EXAMPLES : NEW_TRIP_EXAMPLES;
   const title = tripId ? "Ask AI" : "Plan a trip with AI";
   const busy = running || sending;
+  // A list to pick from only where there's a choice (Ollama with several models).
+  const canPick = modelNames.length > 1 && modelNames.includes(model);
 
   return (
     <section className={tripId ? "ai-chat ai-embedded" : "card ai-chat"} aria-label={title}>
       <div className="ai-chat-head">
         <h2>{title}</h2>
-        {session && <span className="muted small ai-model">{session.model}</span>}
+        {session && !canPick && <span className="muted small ai-model">{session.model}</span>}
         <span className="ai-chat-actions">
           {tripId && (
             <label className="ai-follow" title="Move the map to what the AI is working on">
@@ -260,6 +289,22 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
           }}
         />
         <div className="ai-compose-row">
+          {canPick && (
+            <select
+              className="ai-model-pick"
+              value={model}
+              disabled={busy || session?.status === "confirm"}
+              aria-label="AI model"
+              title="The AI model for this chat"
+              onChange={(e) => pickModel(e.target.value)}
+            >
+              {offered.models.map((m) => (
+                <option key={m.name} value={m.name}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          )}
           {session?.undoable > 0 && !busy && (
             <button type="button" className="link" onClick={undo}>
               Undo AI changes

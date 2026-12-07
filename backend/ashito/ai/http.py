@@ -9,8 +9,16 @@ session = requests.Session()
 
 
 def post_json(label, url, body, headers=None, timeout=300):
+    return read_json(label, url, timeout, lambda: session.post(url, json=body, headers=headers or {}, timeout=timeout))
+
+
+def get_json(label, url, headers=None, timeout=10):
+    return read_json(label, url, timeout, lambda: session.get(url, headers=headers or {}, timeout=timeout))
+
+
+def read_json(label, url, timeout, request):
     try:
-        res = session.post(url, json=body, headers=headers or {}, timeout=timeout)
+        res = request()
     except requests.Timeout:
         raise ProviderError(f"{label} didn't answer within {timeout} s.", retryable=True)
     except requests.RequestException as e:

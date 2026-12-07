@@ -94,6 +94,15 @@ class Provider(ABC):
     def chat(self, system: str, messages: list[Message], tools: list[Tool]) -> Reply:
         """One model turn: the whole conversation in, the next assistant message out."""
 
+    def models(self):
+        """The models a chat can pick from, as [{"name", ...}], or None when
+        this provider has just the one from .env. May raise ProviderError."""
+        return None
+
+    def with_model(self, model):
+        """This provider, talking to another of its models."""
+        return self
+
 
 def own_raw(message, provider_name):
     """The message's raw reply if this provider wrote it, else None."""

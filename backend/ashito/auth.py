@@ -358,7 +358,7 @@ def register_cli(app):
     @click.argument("email")
     def set_password_command(email):
         """Give an account a new random password (when mail isn't set up):
-        docker compose exec server flask set-password you@example.com"""
+        docker compose exec server ashito set-password you@example.com"""
         user = db.session.scalar(db.select(User).filter_by(email=email.strip().lower()))
         if user is None:
             raise click.ClickException(f"No account with the email {email}.")
