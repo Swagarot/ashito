@@ -245,6 +245,8 @@ LXC runs a pinned version and updates with `bash scripts/update.sh <version>`.
   labels fixed, transit time limits, react-router 8.5.4, What's new page.
 - **0.0.6** (2026-12-12): trip cards: a portrait cover photo no longer
   covers the name (the cover's grid row is fixed at 150 px).
+- **0.0.7** (2026-12-12): Hebrew: the header menu opened off screen
+  (`.menu-popover` now uses `inset-inline-end`).
 
 Patch notes: `frontend/src/releases.js` feeds the in-app "What's new" page
 (menu link, dot until the newest is seen: localStorage `ashito.seenRelease`).

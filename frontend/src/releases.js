@@ -4,6 +4,11 @@
 // aren't translated.
 export const RELEASES = [
   {
+    version: "0.0.7",
+    date: "2026-12-12",
+    notes: ["In Hebrew, the menu opens on the screen instead of past its left edge."],
+  },
+  {
     version: "0.0.6",
     date: "2026-12-12",
     notes: [
