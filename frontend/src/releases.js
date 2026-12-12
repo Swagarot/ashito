@@ -4,6 +4,14 @@
 // aren't translated.
 export const RELEASES = [
   {
+    version: "0.0.10",
+    date: "2026-12-12",
+    notes: [
+      "Public transport routes are kept on the server for a week (like walking, cycling and driving routes), so they load at once after an update or on another device, for everyone on the server.",
+      "The itinerary says that travel times are estimates, and to check Google Maps on the day.",
+    ],
+  },
+  {
     version: "0.0.9",
     date: "2026-12-12",
     notes: [

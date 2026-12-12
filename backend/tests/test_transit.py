@@ -2,8 +2,11 @@
 import datetime as dt
 
 import pytest
+from sqlalchemy import select
 
 from ashito import routes, transit
+from ashito.extensions import db
+from ashito.models import SavedRoute, utcnow
 
 
 def test_decode_polyline_matches_googles_documented_example():
@@ -121,6 +124,38 @@ def test_a_busy_queue_or_a_long_day_does_not_hold_the_request(client, alice, fak
     three = {"mode": "transit", "points": [[35.3, 139.3], [35.4, 139.4], [35.5, 139.5]], "date": "2026-10-17"}
     res = client.post("/routes", json=three, headers=alice).json
     assert res["legs"][0] is not None and res["legs"][1] is None and res["incomplete"] is True
+
+
+def test_transit_day_is_saved_and_survives_a_restart(client, alice, fake_transitous, app):
+    """Saved in the database (7 days) like road routes, so a restart (which
+    empties the in-memory cache) doesn't ask Transitous again."""
+    body = {"mode": "transit", "points": [[35.68, 139.76], [35.65, 139.70]], "date": "2026-10-17"}
+    first = client.post("/routes", json=body, headers=alice).json
+    transit._cache.clear()  # what a restart does
+    assert client.post("/routes", json=body, headers=alice).json == first
+    assert len(fake_transitous) == 1
+    # Another language or date is another day plan.
+    client.post("/routes", json={**body, "lang": "he"}, headers=alice)
+    assert len(fake_transitous) == 2
+
+    # Past its 7 days: asked again.
+    with app.app_context():
+        for row in db.session.scalars(select(SavedRoute)):
+            row.created_at = utcnow() - routes.TRANSIT_KEEP - dt.timedelta(hours=1)
+        db.session.commit()
+    transit._cache.clear()
+    client.post("/routes", json=body, headers=alice)
+    assert len(fake_transitous) == 3
+
+
+def test_incomplete_transit_day_is_not_saved(client, alice, fake_transitous, monkeypatch):
+    def down(service, url, params=None):
+        raise transit.UpstreamError("transitous: timed out")
+    monkeypatch.setattr(transit, "fetch_json", down)
+    body = {"mode": "transit", "points": [[35.60, 139.70], [35.61, 139.71]], "date": "2026-10-17"}
+    assert client.post("/routes", json=body, headers=alice).json["incomplete"] is True
+    monkeypatch.setattr(transit, "fetch_json", lambda service, url, params=None: {"itineraries": []})
+    assert client.post("/routes", json=body, headers=alice).json["incomplete"] is False  # asked again
 
 
 def test_transit_is_cached_per_pair_and_date(client, alice, fake_transitous):

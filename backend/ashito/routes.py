@@ -12,6 +12,10 @@ The free OpenRouteService key allows about 200 route requests a day, so:
     is only ever computed once unless its stops change. They're in the
     database (saved_routes), so a restart or update doesn't ask for them all
     again; reading one back is a single lookup by key, a millisecond or so;
+  - transit days are saved the same way for 7 days (TRANSIT_KEEP), keyed by
+    the points, the date they're planned for and the language: timetables
+    change, but rarely within a week. A day with a ride Transitous didn't
+    answer ("incomplete") isn't saved, so it's asked for again;
   - the frontend asks only when a day's stops or mode change, and falls back
     to straight lines when this endpoint can't answer.
 The API key comes from the k8s Secret `openrouteservice` (env ORS_API_KEY). Without
@@ -34,7 +38,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from .extensions import db, limiter
 from .models import SavedRoute, utcnow
 from .places import LANGUAGES, session
-from .transit import plan_day
+from .transit import plan_day, travel_date
 from .validation import Choice, Date, ValidationError, json_body
 
 bp = Blueprint("routes", __name__)
@@ -47,6 +51,7 @@ ROUTE_CALLS = Counter("ashito_routes_upstream_requests_total", "Calls to OpenRou
 ROUTE_CACHE = Counter("ashito_routes_cache_total", "Route cache lookups", ["result"])
 
 KEEP = dt.timedelta(days=30)  # roads change slowly; a changed day has other points anyway
+TRANSIT_KEEP = dt.timedelta(days=7)
 log = logging.getLogger(__name__)
 
 
@@ -54,8 +59,8 @@ def saved_key(mode, points):
     return hashlib.sha256(json.dumps([mode, points]).encode()).hexdigest()
 
 
-def load_saved(mode, points):
-    """The route from the database, if it was computed in the last 30 days."""
+def load_saved(mode, points, keep=KEEP):
+    """The route from the database, if it was computed within `keep`."""
     try:
         row = db.session.get(SavedRoute, saved_key(mode, points))
     except SQLAlchemyError:
@@ -64,7 +69,7 @@ def load_saved(mode, points):
     if row is None:
         return None
     made = row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=dt.timezone.utc)
-    return row.result if utcnow() - made < KEEP else None
+    return row.result if utcnow() - made < keep else None
 
 
 def save(mode, points, result):
@@ -205,7 +210,16 @@ def route():
     if mode == "transit":
         date = Date().parse("date", body.get("date")) or dt.date.today()
         lang = body.get("lang") if body.get("lang") in LANGUAGES else "en"
-        return jsonify(plan_day(points, date, lang))
+        key = [*points, travel_date(date).isoformat(), lang]
+        result = load_saved("transit", key, keep=TRANSIT_KEEP)
+        if result is not None:
+            ROUTE_CACHE.labels("hit").inc()
+            return jsonify(result)
+        ROUTE_CACHE.labels("miss").inc()
+        result = plan_day(points, date, lang)
+        if not result.get("incomplete"):
+            save("transit", key, result)
+        return jsonify(result)
     result = load_saved(mode, points)
     if result is not None:
         ROUTE_CACHE.labels("hit").inc()

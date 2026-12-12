@@ -145,6 +145,11 @@ function TravelBar({ trip }) {
           ))}
         </div>
       </div>
+      {/* Routes and rides are planned ahead for a typical day; on the day,
+          live times and delays are what count. */}
+      <p className="travel-note muted small">
+        {t("Travel times are estimates. On the day, check Google Maps for live times (each day has a link).")}
+      </p>
     </div>
   );
 }

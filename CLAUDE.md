@@ -256,6 +256,12 @@ LXC runs a pinned version and updates with `bash scripts/update.sh <version>`.
   (a bug since 0.0.1). connect-src now has tile.openstreetmap.org and
   *.wikimedia.org. A server-only CSP change needs a frontend change too, or
   browsers keep the old service worker with the old policy (sw.js unchanged).
+- **0.0.10** (2026-12-12): transit days saved in `saved_routes` too, 7 days
+  (`TRANSIT_KEEP`), key = points + travel_date + lang; incomplete days not
+  saved (measured: 1.0 s first, 0.011 s after a restart). Itinerary note:
+  travel times are estimates, check Google Maps on the day (Roye: people
+  will use Google Maps for real). Reminder: the browser's own route copy is
+  per address, so a new domain starts empty (then served from the DB).
 
 Patch notes: `frontend/src/releases.js` feeds the in-app "What's new" page
 (menu link, dot until the newest is seen: localStorage `ashito.seenRelease`).

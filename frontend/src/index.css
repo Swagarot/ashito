@@ -1342,6 +1342,10 @@ button.menu-item:hover {
   align-items: center;
   margin: 4px 0 10px;
 }
+.travel-note {
+  flex-basis: 100%;
+  margin: 0;
+}
 .travel-bar-item {
   display: flex;
   align-items: center;
