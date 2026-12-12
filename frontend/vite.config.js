@@ -34,14 +34,39 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Offline, any page URL (/trips/<id>) gets the cached index.html,
-        // like nginx's try_files does online. Never for /api: those must
-        // really reach the backend (or fail, so the sync queue knows).
-        navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        // No "always the saved index.html" for pages (the plugin's default):
+        // pages go to the server first, see the first runtimeCaching rule.
+        navigateFallback: null,
+        // Nor for "/": Workbox would answer it with the stored index.html
+        // (its "directory index"), before the rule above ever sees it.
+        directoryIndex: null,
         // MapLibre is ~1 MB; the default precache limit is 2 MB per file.
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         runtimeCaching: [
+          {
+            // Pages (/, /trips/<id>...): ask the server first, and only when
+            // that fails (offline) use the last copy, else the app's own
+            // index.html. Not the other way round: a sign-in proxy in front of
+            // the server (Cloudflare Access) answers a page visit with a
+            // redirect to its login, and a page served from the copy never
+            // shows it, which left the app cut off from the server. The
+            // redirect isn't stored (only 200s are), the browser follows it.
+            urlPattern: ({ request, url }) => request.mode === 'navigate' && !url.pathname.startsWith('/api/'),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'pages',
+              // Only real pages. Workbox's default also stores "opaque"
+              // answers, which a redirect is; storing one fails, and the
+              // failure made it fall back to the copy instead of the login.
+              cacheableResponse: { statuses: [200] },
+              plugins: [
+                {
+                  handlerDidError: async () =>
+                    (await caches.match('/index.html', { ignoreSearch: true })) ?? Response.error(),
+                },
+              ],
+            },
+          },
           {
             // Map tiles: kept as they're viewed (cache first, fall back to
             // the network), so areas you've looked at still show offline.

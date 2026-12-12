@@ -262,6 +262,17 @@ LXC runs a pinned version and updates with `bash scripts/update.sh <version>`.
   travel times are estimates, check Google Maps on the day (Roye: people
   will use Google Maps for real). Reminder: the browser's own route copy is
   per address, so a new domain starts empty (then served from the DB).
+- **0.0.11** (2026-12-12): behind Cloudflare Access the installed service
+  worker served pages from its copy, so Access's login never showed and API
+  calls (redirected to the login) failed. Pages are now NetworkFirst (copy /
+  index.html only on failure), needing `navigateFallback: null`,
+  `directoryIndex: null` (else "/" is served from the precache) and
+  `cacheableResponse: [200]` (Workbox's default stores opaque answers; the
+  redirect failed to store and it fell back to the copy). api.js and photo
+  uploads use `redirect: "manual"`; an opaqueredirect = sign-in proxy:
+  `signInAgain()` reloads once per 30 s (queued photos wait). Tested with a
+  stand-in proxy on :8090 (scratchpad fake-access.mjs): login shows on open
+  and when it runs out mid-use; offline still opens.
 
 Patch notes: `frontend/src/releases.js` feeds the in-app "What's new" page
 (menu link, dot until the newest is seen: localStorage `ashito.seenRelease`).

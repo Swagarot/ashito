@@ -40,6 +40,31 @@ export class ApiError extends Error {
 // account is gone). AuthProvider listens and sends the user to the login page.
 export const LOGGED_OUT_EVENT = "ashito:logged-out";
 
+// A sign-in proxy in front of the server (Cloudflare Access, for one) answers
+// with a redirect to its login page once its own login has run out. A data
+// request can't follow that (another site), so reload the page: the proxy
+// sees the visit and shows its login. At most once every 30 s, so a proxy
+// that keeps redirecting can't make the page reload in a loop.
+const SIGN_IN_RELOAD_KEY = "ashito.signInReload";
+
+export function signInAgain() {
+  let last = 0;
+  try {
+    last = Number(sessionStorage.getItem(SIGN_IN_RELOAD_KEY)) || 0;
+  } catch {
+    // no storage: reload anyway, once per page
+  }
+  if (Date.now() - last > 30_000) {
+    try {
+      sessionStorage.setItem(SIGN_IN_RELOAD_KEY, String(Date.now()));
+    } catch {
+      // fine
+    }
+    window.location.reload();
+  }
+  return new ApiError(0, t("The server asks you to sign in again. Reload the page."));
+}
+
 export async function api(path, { method = "GET", body } = {}) {
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -52,11 +77,14 @@ export async function api(path, { method = "GET", body } = {}) {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      // Our API never redirects; a redirect is a sign-in proxy (above).
+      redirect: "manual",
     });
   } catch {
     // fetch only throws when there was no response at all.
     throw new ApiError(0, t("Can't reach the server. Check your connection."));
   }
+  if (res.type === "opaqueredirect") throw signInAgain();
 
   if (res.status === 204) return null; // e.g. DELETE: success, no body
   // The backend always answers JSON; .catch covers a proxy's HTML error page.

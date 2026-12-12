@@ -83,10 +83,12 @@ export async function flushPhotos() {
           method: "POST",
           headers: { Authorization: `Bearer ${getToken()}` },
           body: form,
+          redirect: "manual",
         });
       } catch {
         return; // offline: try again later
       }
+      if (res.type === "opaqueredirect") return; // a sign-in proxy wants a login first (api.js): later
       if (res.status >= 500 || res.status === 429 || res.status === 401) return; // retry later
       if (!res.ok && res.status !== 409) {
         // Refused for good (not a photo, too big, the stop was deleted).
