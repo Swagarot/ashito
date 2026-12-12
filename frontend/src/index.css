@@ -407,14 +407,21 @@ textarea {
 }
 .trip-cover {
   position: relative;
+  flex: none;
   height: 150px;
   display: grid;
   grid-template-columns: 1fr 1fr;
+  /* One row exactly the cover's height: a tall (portrait) photo would
+     otherwise stretch the row and spill over the trip's name. */
+  grid-template-rows: 150px;
+  overflow: hidden;
   background: var(--accent-soft);
 }
 .trip-cover img {
+  display: block;
   width: 100%;
   height: 100%;
+  min-height: 0;
   object-fit: cover;
 }
 .trip-cover-icon {

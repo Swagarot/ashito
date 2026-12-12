@@ -104,7 +104,10 @@ function TripCard({ trip }) {
   const p = trip.preview ?? { days: 0, places: 0, points: [], photo_url: null };
   const destination = trip.dest_lat != null ? { lat: trip.dest_lat, lng: trip.dest_lng, zoom: trip.dest_zoom } : null;
   const hasMap = p.points.length > 0 || destination;
-  const sub = trip.destination && trip.destination !== trip.name.replace(/^Trip to /, "") ? `${trip.destination} · ` : "";
+  // The destination under the name, unless the name already is it ("Trip to
+  // Japan", in English or the app's language).
+  const named = [trip.destination, `Trip to ${trip.destination}`, t("Trip to {place}", { place: trip.destination })];
+  const sub = trip.destination && !named.includes(trip.name) ? `${trip.destination} · ` : "";
 
   return (
     <Link to={`/trips/${trip.id}`} className="trip-card">
