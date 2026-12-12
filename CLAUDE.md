@@ -262,7 +262,7 @@ LXC runs a pinned version and updates with `bash scripts/update.sh <version>`.
   travel times are estimates, check Google Maps on the day (Roye: people
   will use Google Maps for real). Reminder: the browser's own route copy is
   per address, so a new domain starts empty (then served from the DB).
-- **0.0.11** (2026-12-12): behind Cloudflare Access the installed service
+- **0.1.0** (2026-12-12, first minor version; was going to be 0.0.11): behind Cloudflare Access the installed service
   worker served pages from its copy, so Access's login never showed and API
   calls (redirected to the login) failed. Pages are now NetworkFirst (copy /
   index.html only on failure), needing `navigateFallback: null`,

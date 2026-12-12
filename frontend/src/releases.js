@@ -4,7 +4,7 @@
 // aren't translated.
 export const RELEASES = [
   {
-    version: "0.0.11",
+    version: "0.1.0",
     date: "2026-12-12",
     notes: [
       "Works behind a sign-in page in front of the server (like Cloudflare Access): the app now asks the server first when it opens, so that sign-in page shows up, instead of the app opening from its saved copy and then failing to reach the server. Offline, it still opens from the saved copy.",
