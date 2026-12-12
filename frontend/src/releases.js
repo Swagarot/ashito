@@ -4,6 +4,14 @@
 // aren't translated.
 export const RELEASES = [
   {
+    version: "0.0.6",
+    date: "2026-12-12",
+    notes: [
+      "Trip cards with a tall cover photo no longer hide the trip's name and dates.",
+      "A trip named \"Trip to …\" in your language no longer repeats its destination on the card.",
+    ],
+  },
+  {
     version: "0.0.5",
     date: "2026-12-12",
     notes: [
