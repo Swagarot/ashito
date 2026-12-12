@@ -247,6 +247,15 @@ LXC runs a pinned version and updates with `bash scripts/update.sh <version>`.
   covers the name (the cover's grid row is fixed at 150 px).
 - **0.0.7** (2026-12-12): Hebrew: the header menu opened off screen
   (`.menu-popover` now uses `inset-inline-end`).
+- **0.0.8** (2026-12-12): new logo (E1, see Plans 3) and the Colour setting
+  (teal default, red optional).
+- **0.0.9** (2026-12-12): behind https (Roye's Cloudflare domain) the
+  trip cards' OSM tiles and Wikimedia photos were blank: the service worker
+  (only active on https/localhost, not on http://<tailscale-ip>) fetches them
+  itself for its offline cache, and CSP connect-src didn't list those hosts
+  (a bug since 0.0.1). connect-src now has tile.openstreetmap.org and
+  *.wikimedia.org. A server-only CSP change needs a frontend change too, or
+  browsers keep the old service worker with the old policy (sw.js unchanged).
 
 Patch notes: `frontend/src/releases.js` feeds the in-app "What's new" page
 (menu link, dot until the newest is seen: localStorage `ashito.seenRelease`).
