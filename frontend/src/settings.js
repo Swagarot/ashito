@@ -131,6 +131,57 @@ export function useTheme() {
 darkQuery?.addEventListener("change", applyTheme);
 applyTheme();
 
+// --- Colour (the accent) -------------------------------------------------------------
+// Teal (the default) or racing red, on top of any theme. Written to
+// <html data-accent="red"> (nothing for teal); index.css has the values.
+export const ACCENTS = { teal: tk("Teal"), red: tk("Red") };
+// For things drawn outside CSS (the browser's bar colour, mini maps).
+const ACCENT_HEX = { teal: "#0f6e6a", red: "#d93a26" };
+const ACCENT_KEY = "ashito.accent";
+const accentListeners = new Set();
+let accent = (() => {
+  try {
+    const saved = localStorage.getItem(ACCENT_KEY);
+    if (saved && ACCENTS[saved]) return saved;
+  } catch {
+    // fall through
+  }
+  return "teal";
+})();
+
+function applyAccent() {
+  if (typeof document === "undefined") return;
+  if (accent === "teal") delete document.documentElement.dataset.accent;
+  else document.documentElement.dataset.accent = accent;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", ACCENT_HEX[accent]);
+  accentListeners.forEach((l) => l());
+}
+
+export function setAccent(value) {
+  if (!ACCENTS[value]) return;
+  accent = value;
+  try {
+    localStorage.setItem(ACCENT_KEY, value);
+  } catch {
+    // applies until reload
+  }
+  applyAccent();
+}
+
+export const getAccent = () => accent;
+export const accentHex = () => ACCENT_HEX[accent];
+
+export function useAccent() {
+  return useSyncExternalStore(
+    (l) => {
+      accentListeners.add(l);
+      return () => accentListeners.delete(l);
+    },
+    getAccent,
+  );
+}
+applyAccent();
+
 // Hebrew is written right to left: the panel and search bar sit on the right.
 export const RTL_LANGUAGES = new Set(["he"]);
 

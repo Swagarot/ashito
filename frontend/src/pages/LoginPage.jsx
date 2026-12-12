@@ -5,6 +5,7 @@ import { useAuth } from "../auth/context.js";
 import { ErrorMessage } from "../components/common.jsx";
 import { t } from "../i18n.js";
 import { LANGUAGES, setLanguage, useLanguage } from "../settings.js";
+import { LogoMark, Wordmark } from "../components/Logo.jsx";
 
 export default function LoginPage() {
   const language = useLanguage();
@@ -58,10 +59,13 @@ export default function LoginPage() {
 
   return (
     <main className="auth-page">
-      <div className="brand-mark" aria-hidden="true">
-        ✈
-      </div>
-      <h1>{t("Ashito")}</h1>
+      <LogoMark size={76} className="logo-mark brand-mark" />
+      <h1 className="auth-title">
+        <Wordmark />
+      </h1>
+      <p className="logo-sub" lang="ja" aria-hidden="true">
+        足跡 · FOOTPRINTS
+      </p>
       <p className="muted">{t("Plan trips day by day.")}</p>
 
       <div className="card auth-card">

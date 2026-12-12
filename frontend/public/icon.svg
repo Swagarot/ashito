@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#0f6e6a"/>
-  <g transform="translate(256 256) rotate(45) translate(-256 -256)">
-    <path fill="#fff" d="M256 76c-17 0-28 14-28 32v100L84 296v40l144-44v92l-40 30v32l68-20 68 20v-32l-40-30v-92l144 44v-40L284 208V108c0-18-11-32-28-32z"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Ashito: two running shoe prints (ashiato, footprints). Drawn like components/Logo.jsx. -->
+  <rect width="128" height="128" rx="28" fill="#0f6e6a"/>
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="7"><path d="M14 66H34"/><path d="M8 78H28"/><path d="M16 90H30"/></g>
+  <path fill="#fff" fill-rule="evenodd" d="M18 2C30 2 36 14 35 28C34 40 30 46 31 58C32 72 29 88 17 88C5 88 2 74 3 60C4 48 1 40 1 28C1 13 6 2 18 2ZM10 12h16v6h-16ZM8 25h20v6h-20ZM8 38h19v6h-19ZM10 63h16v6h-16ZM10 75h15v6h-15Z" transform="translate(60 84) rotate(62) scale(0.6) translate(-18 -45)"/>
+  <path fill="#fff" fill-rule="evenodd" d="M18 2C30 2 36 14 35 28C34 40 30 46 31 58C32 72 29 88 17 88C5 88 2 74 3 60C4 48 1 40 1 28C1 13 6 2 18 2ZM10 12h16v6h-16ZM8 25h20v6h-20ZM8 38h19v6h-19ZM10 63h16v6h-16ZM10 75h15v6h-15Z" transform="translate(94 50) rotate(62) scale(-0.6 0.6) translate(-18 -45)"/>
 </svg>

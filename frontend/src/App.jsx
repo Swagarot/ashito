@@ -6,6 +6,7 @@ import { SyncBar, UpdateBanner } from "./components/common.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import { useUiLanguage } from "./i18n.js";
 import { t } from "./i18n.js";
+import { LogoMark, Wordmark } from "./components/Logo.jsx";
 // Each page is its own JS file, downloaded when it's first opened: the login
 // screen no longer downloads the trip page (drag-and-drop, tabs, map glue).
 // The service worker still precaches all of them, so they work offline.
@@ -37,8 +38,9 @@ function Header() {
 
   return (
     <header className="app-header">
-      <Link to="/" className="brand">
-        <span aria-hidden="true">✈</span>{" "}{t("Ashito")}
+      <Link to="/" className="brand" aria-label={t("Ashito")}>
+        <LogoMark size={30} />
+        <Wordmark />
       </Link>
       <div className="header-menu">
         <button className="icon-btn" aria-label={t("Menu")} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>

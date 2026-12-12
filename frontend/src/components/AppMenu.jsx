@@ -3,7 +3,10 @@ import { Link } from "react-router";
 import { api } from "../api.js";
 import { useAuth } from "../auth/context.js";
 import {
+  ACCENTS,
   getTheme,
+  setAccent,
+  useAccent,
   LANGUAGES,
   setLanguage,
   setTheme,
@@ -91,6 +94,7 @@ export default function AppMenu({ onNavigate }) {
   useTheme(); // re-render when the theme changes
   const theme = getTheme();
   const tips = useTips();
+  const accent = useAccent();
   const seen = useSeenRelease();
 
   // Logging out wipes this device's copy, including changes not yet synced.
@@ -122,6 +126,17 @@ export default function AppMenu({ onNavigate }) {
         <div className="segmented" role="radiogroup" aria-label={t("Theme")}>
           {Object.entries(THEMES).map(([value, name]) => (
             <button key={value} role="radio" aria-checked={theme === value} onClick={() => setTheme(value)}>
+              {t(name)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="menu-item">
+        <span aria-hidden="true">🏁</span>
+        <span className="menu-label">{t("Colour")}</span>
+        <div className="segmented" role="radiogroup" aria-label={t("Colour")}>
+          {Object.entries(ACCENTS).map(([value, name]) => (
+            <button key={value} role="radio" aria-checked={accent === value} onClick={() => setAccent(value)}>
               {t(name)}
             </button>
           ))}

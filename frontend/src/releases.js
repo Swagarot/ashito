@@ -4,6 +4,14 @@
 // aren't translated.
 export const RELEASES = [
   {
+    version: "0.0.8",
+    date: "2026-12-12",
+    notes: [
+      "A new logo: two running shoe prints (Ashito comes from ashiato, 足跡, \"footprints\"), on the login page, in the header, the browser tab and the installed app's icon.",
+      "A Colour setting in the menu: teal (as before) or racing red, with any theme.",
+    ],
+  },
+  {
     version: "0.0.7",
     date: "2026-12-12",
     notes: ["In Hebrew, the menu opens on the screen instead of past its left edge."],

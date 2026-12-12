@@ -373,7 +373,18 @@ would need a second provider.
      web search (optional SearXNG container, `fetch_page` with SSRF
      protection) → MCP server (per-user API tokens) → later: clickable
      interview options if needed, MCP client.
-3. **Design:** clean and useful first, plain labels. A hint of 90s Japanese
+3. **Design:** logo chosen 2026-12-12 on the canvas
+   https://claude.ai/artifact/3mTYLKcCohvJMP6TaLndQq (Roye picked E1: two
+   running shoe prints + speed lines in the accent rounded square; bare feet
+   read worse than shoe prints). `components/Logo.jsx` (`LogoMark`,
+   `Wordmark`), `public/favicon.svg` / `icon.svg`, PNG icons rendered from
+   them (teal; maskable one with the drawing at 78%). Wordmark: Kanit Black
+   Italic, bundled (`src/assets/fonts`, Latin only, OFL text beside it), no
+   Google Fonts request (CSP stays 'self'). Colour setting (menu): teal
+   default, red optional (`data-accent="red"`, light #d93a26, dark/dim
+   #ff5a43; localStorage `ashito.accent`; theme-color meta and mini maps
+   follow). Still to do from the original idea: speed-line touches elsewhere.
+   Clean and useful first, plain labels. A hint of 90s Japanese
    street-racing style (bold italic type, speed lines, one strong accent
    color), inspired by the genre, never copying a specific anime's logo or
    art. UI pass after the AI basics.

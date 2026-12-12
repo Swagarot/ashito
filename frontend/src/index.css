@@ -43,6 +43,15 @@
   --shadow: 0 2px 10px rgb(0 0 0 / 45%);
 }
 
+/* Colour "red" (settings.js, the Colour setting): racing red instead of teal,
+   on top of whichever light/dark theme is chosen. Light: 4.6:1 for white text
+   on it and for red text on white. */
+:root[data-accent="red"] {
+  --accent: #d93a26;
+  --accent-hover: #b92f1e;
+  --accent-soft: #fbe7e3;
+}
+
 /* "Dim": the dark navy Twitter used to offer, easier on the eyes than black. */
 :root[data-theme="dim"] {
   --control-border: #6a7078; /* 3.0:1 on the panel, 3.3:1 on the page */
@@ -57,6 +66,35 @@
   --danger: #f4808d;
   --danger-soft: #3d2530;
   --shadow: 0 2px 10px rgb(0 0 0 / 35%);
+}
+/* Red on the dark themes: lighter, like their teal (5.9:1 on the page). */
+:root[data-theme="dark"][data-accent="red"],
+:root[data-theme="dim"][data-accent="red"] {
+  --accent: #ff5a43;
+  --accent-hover: #ff7a66;
+  --accent-soft: #3a211d;
+}
+
+/* The logo's name: Kanit Black Italic, bundled (assets/fonts, SIL Open Font
+   License), only its Latin letters. */
+@font-face {
+  font-family: "Kanit";
+  font-style: italic;
+  font-weight: 900;
+  font-display: swap;
+  src: url("./assets/fonts/kanit-900-italic-latin.woff2") format("woff2");
+}
+.wordmark {
+  font-family: "Kanit", system-ui, sans-serif;
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: var(--accent);
+}
+.logo-mark {
+  flex: none;
+  color: var(--accent);
 }
 
 * {
@@ -115,14 +153,12 @@ a {
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   white-space: nowrap;
-  font-weight: 700;
-  font-size: 1.1rem;
-  color: var(--text);
+  font-size: 1.55rem;
   text-decoration: none;
-}
-.brand span {
-  color: var(--accent);
 }
 
 .account {
@@ -331,15 +367,18 @@ textarea {
   text-align: center;
 }
 .brand-mark {
-  font-size: 2rem;
-  width: 64px;
-  height: 64px;
-  display: grid;
-  place-items: center;
-  border-radius: 18px;
-  background: var(--accent-soft);
-  color: var(--accent);
   margin-bottom: 8px;
+}
+.auth-title {
+  margin: 0;
+  font-size: 3rem;
+}
+.logo-sub {
+  margin: -2px 0 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.5em;
+  color: var(--muted);
 }
 .auth-card {
   width: 100%;
@@ -1104,6 +1143,11 @@ button.menu-item:hover {
 .menu-item select {
   width: auto;
   padding: 5px 8px;
+}
+/* Inputs are full width by default; a checkbox at the end of a row is not. */
+.menu-item input[type="checkbox"] {
+  width: auto;
+  margin: 0;
 }
 .segmented {
   display: inline-flex;
