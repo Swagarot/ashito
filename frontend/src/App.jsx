@@ -14,6 +14,7 @@ const TripsPage = lazy(() => import("./pages/TripsPage.jsx"));
 const JoinPage = lazy(() => import("./pages/JoinPage.jsx"));
 const ResetPage = lazy(() => import("./pages/ResetPage.jsx"));
 const PrintPage = lazy(() => import("./pages/PrintPage.jsx"));
+const WhatsNewPage = lazy(() => import("./pages/WhatsNewPage.jsx"));
 
 // Pages that need a logged-in user. While the stored token is still being
 // checked (user === undefined) show nothing instead of flashing the login page.
@@ -118,6 +119,14 @@ export default function App() {
           element={
             <RequireLogin>
               <JoinPage />
+            </RequireLogin>
+          }
+        />
+        <Route
+          path="/whats-new"
+          element={
+            <RequireLogin>
+              <WhatsNewPage />
             </RequireLogin>
           }
         />

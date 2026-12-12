@@ -11,8 +11,10 @@ import {
   THEMES,
   useLanguage,
   useTheme,
+  useSeenRelease,
   useTips,
 } from "../settings.js";
+import { LATEST } from "../releases.js";
 import { useSyncStatus } from "../store/hooks.js";
 import { t, tn } from "../i18n.js";
 
@@ -89,6 +91,7 @@ export default function AppMenu({ onNavigate }) {
   useTheme(); // re-render when the theme changes
   const theme = getTheme();
   const tips = useTips();
+  const seen = useSeenRelease();
 
   // Logging out wipes this device's copy, including changes not yet synced.
   const confirmLogout = (end = logout) => {
@@ -146,6 +149,10 @@ export default function AppMenu({ onNavigate }) {
         </button>
       )}
       {/* Set when the image is built (APP_VERSION): 0.0.1, or main-<commit>. */}
+      <Link to="/whats-new" className="menu-item" onClick={onNavigate}>
+        <span aria-hidden="true">📣</span> {t("What's new")}
+        {seen !== LATEST && <span className="new-dot" aria-label={t("New")} />}
+      </Link>
       <p className="menu-version muted small">{t("Ashito")}{" "}{import.meta.env.VITE_APP_VERSION || "dev"}</p>
     </div>
   );

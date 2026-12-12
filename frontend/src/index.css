@@ -2143,6 +2143,23 @@ button.ai-button:hover:not(:disabled) {
   gap: 12px;
   align-items: center;
 }
+.new-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.whats-new .release {
+  margin-top: 14px;
+}
+.whats-new .release h2 {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+}
+.whats-new .release ul {
+  margin: 0;
+  padding-left: 20px;
+}
 .menu-version {
   margin: 6px 12px 2px;
 }

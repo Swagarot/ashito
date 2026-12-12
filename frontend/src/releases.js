@@ -1,0 +1,55 @@
+// The patch notes shown on the "What's new" page (pages/WhatsNewPage.jsx),
+// newest first. Add an entry when tagging a version (vX.Y.Z), written for
+// the people using the app, not for developers. In English: the notes
+// aren't translated.
+export const RELEASES = [
+  {
+    version: "0.0.5",
+    date: "2026-12-12",
+    notes: [
+      "The app now speaks 9 languages: English, Hebrew, Spanish, French, German, Italian, Japanese, Chinese and Korean. Pick one under Language in the menu (or on the login page). Hebrew reads right to left.",
+      "Hebrew place names on the map are drawn the right way round again.",
+      "While the AI works, you see how long it has been going, how many days have stops, and a rough guess of the time left.",
+      "When the AI has planned days, the itinerary opens next to the chat (on phones, a button in the chat opens it).",
+      "Tips point out where the itinerary is and what the search bar does. Turn them off or back on with Show tips in the menu.",
+      "Google Maps links open the place itself (with its reviews and hours) instead of a pin at its coordinates.",
+      "The PDF and the keepsake file show a real map under your route.",
+      "This What's new page.",
+    ],
+  },
+  {
+    version: "0.0.4",
+    date: "2026-12-07",
+    notes: [
+      "A Think switch in the AI chat: off makes local AI models answer much faster, on plans more carefully.",
+      "Real routes load several days at once.",
+      "Public transport rides that didn't load are tried again on your next visit instead of staying missing.",
+    ],
+  },
+  {
+    version: "0.0.3",
+    date: "2026-12-07",
+    notes: ["Routes are kept on the server, so restarts and updates don't use up the daily routing allowance again."],
+  },
+  {
+    version: "0.0.2",
+    date: "2026-12-07",
+    notes: [
+      "The AI fills whole days (morning, lunch, afternoon, evening) instead of one stop per day, and checks its plan for empty or thin days before it finishes.",
+      "Pick the AI model in the chat (when the server runs Ollama).",
+      "Set how you get around for all days at once, and choose the lines between stops: off, straight (the default, with estimated times) or real routes.",
+      "Change your password in the menu; reset a forgotten one by email (when the server has email set up).",
+    ],
+  },
+  {
+    version: "0.0.1",
+    date: "2026-11-29",
+    notes: [
+      "First release: plan trips day by day on a map, share them, track expenses, and let the AI plan with you.",
+      "The AI keeps going when it gets stuck, and checks that every day it promised actually has stops.",
+      "A Follow on map switch for the AI's camera, and the version number in the menu.",
+    ],
+  },
+];
+
+export const LATEST = RELEASES[0].version;

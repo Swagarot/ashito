@@ -220,3 +220,40 @@ export function useTips() {
     () => tips,
   );
 }
+
+// --- What's new ---------------------------------------------------------------------
+// The newest version whose notes this device has seen (pages/WhatsNewPage.jsx).
+// The menu shows a dot next to "What's new" until the newest one is seen.
+const SEEN_RELEASE_KEY = "ashito.seenRelease";
+const releaseListeners = new Set();
+let seenRelease = (() => {
+  try {
+    return localStorage.getItem(SEEN_RELEASE_KEY);
+  } catch {
+    return null;
+  }
+})();
+
+export function markReleasesSeen() {
+  import("./releases.js").then(({ LATEST }) => {
+    if (seenRelease === LATEST) return;
+    seenRelease = LATEST;
+    try {
+      localStorage.setItem(SEEN_RELEASE_KEY, LATEST);
+    } catch {
+      // seen for this visit
+    }
+    releaseListeners.forEach((l) => l());
+  });
+}
+
+export function useSeenRelease() {
+  return useSyncExternalStore(
+    (l) => {
+      releaseListeners.add(l);
+      return () => releaseListeners.delete(l);
+    },
+    () => seenRelease,
+  );
+}
+

@@ -240,6 +240,13 @@ LXC runs a pinned version and updates with `bash scripts/update.sh <version>`.
   when started with `sh`.
 - **0.0.4** (2026-12-07): Think switch, three days' routes at once, transit
   one at a time app-wide, incomplete transit days retried.
+- **0.0.5** (2026-12-12): AI progress line, new-user pass (itinerary hint,
+  tips, place links, real map in the PDF), 9 UI languages, Hebrew map
+  labels fixed, transit time limits, react-router 8.5.4, What's new page.
+
+Patch notes: `frontend/src/releases.js` feeds the in-app "What's new" page
+(menu link, dot until the newest is seen: localStorage `ashito.seenRelease`).
+Add an entry, written for users, with every version tag. English only.
 
 Open: SMTP was only tested with a stand-in server (not real Gmail);
 "Waiting for another chat" not tried with 3 chats at once; gemma4:12b not
