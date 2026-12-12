@@ -203,3 +203,28 @@ export function aiActivity(steps, running, home = null) {
     touched: touched.slice(-MAX_STOPS_GLOWING),
   };
 }
+
+// How far along the AI is, for the line under the chat while it works.
+// Nobody knows how many steps a model will take, so this only reports what
+// can be seen: the time since the request, and, when the trip had empty days
+// at that point, how many days have stops now. From the pace of the days it
+// filled so far comes a rough guess for the rest.
+//   startedAt / now: ms; total: the trip's days; filled: days with stops now;
+//   filledAtStart: the same when the AI started on this request (null = unknown)
+// -> { elapsed: "1:24", days: { done, total, part } | null, left: "about 3 min left" | "finishing up" | null }
+export function aiProgress({ startedAt, now, total = 0, filled = 0, filledAtStart = null }) {
+  const seconds = startedAt ? Math.max(0, Math.round((now - startedAt) / 1000)) : 0;
+  const elapsed = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  // A bar only for filling a trip: one with empty days when the request came.
+  if (total < 2 || filledAtStart == null || filledAtStart >= total) return { elapsed, days: null, left: null };
+  const done = Math.min(filled, total);
+  const days = { done, total, part: done / total };
+  const filledNow = done - filledAtStart;
+  let left = null;
+  if (done >= total) left = "finishing up";
+  else if (filledNow >= 1 && seconds >= 10) {
+    const minutes = Math.max(1, Math.round(((seconds / filledNow) * (total - done)) / 60));
+    left = `about ${minutes} min left`;
+  }
+  return { elapsed, days, left };
+}

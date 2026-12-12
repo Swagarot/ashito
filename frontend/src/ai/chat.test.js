@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiActivity, changedTrip, chatItems, parseAnswer } from "./chat.js";
+import { aiActivity, aiProgress, changedTrip, chatItems, parseAnswer } from "./chat.js";
 
 describe("chatItems", () => {
   const steps = [
@@ -132,5 +132,26 @@ describe("aiActivity", () => {
     expect(act.ghosts).toEqual([israel, nearIsrael]);
     // Without a trip location: the first result, still only its neighbours.
     expect(aiActivity(search, true).ghosts).toEqual([ohio]);
+  });
+});
+
+describe("aiProgress (what the chat shows while the AI works)", () => {
+  const at = (seconds, rest) => aiProgress({ startedAt: 1000, now: 1000 + seconds * 1000, ...rest });
+
+  it("always has the time since the request", () => {
+    expect(at(84, {})).toEqual({ elapsed: "1:24", days: null, left: null });
+    expect(at(5, { total: 9, filled: 9, filledAtStart: 9 }).days).toBe(null); // nothing was empty: no bar
+    expect(aiProgress({ startedAt: 5000, now: 1000 }).elapsed).toBe("0:00"); // clocks that disagree
+  });
+
+  it("counts the days with stops and guesses the rest from the pace so far", () => {
+    expect(at(30, { total: 9, filled: 0, filledAtStart: 0 })).toEqual({
+      elapsed: "0:30", days: { done: 0, total: 9, part: 0 }, left: null, // no pace to go by yet
+    });
+    // 3 days in 2 minutes, 6 to go: about 4 more.
+    expect(at(120, { total: 9, filled: 3, filledAtStart: 0 }).left).toBe("about 4 min left");
+    // Days that already had stops don't count towards the pace.
+    expect(at(60, { total: 5, filled: 4, filledAtStart: 3 }).left).toBe("about 1 min left");
+    expect(at(300, { total: 5, filled: 5, filledAtStart: 1 })).toMatchObject({ days: { part: 1 }, left: "finishing up" });
   });
 });

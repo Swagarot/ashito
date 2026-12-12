@@ -4,7 +4,7 @@ import { api } from "../api.js";
 import { ErrorMessage } from "../components/common.jsx";
 import { useStore } from "../store/hooks.js";
 import { refreshList, refreshTrip } from "../store/store.js";
-import { aiActivity, changedTrip, chatItems, parseAnswer } from "./chat.js";
+import { aiActivity, aiProgress, changedTrip, chatItems, parseAnswer } from "./chat.js";
 import {
   setAiFollow,
   storedModel,
@@ -33,6 +33,8 @@ const NEW_TRIP_EXAMPLES = [
   "A long weekend in Lisbon in May: food, viewpoints, easy pace",
   "5 days in Kyoto in April with temples, gardens and good ramen",
 ];
+const NO_DAYS = []; // a stable empty list
+
 const TRIP_EXAMPLES = [
   "Plan the empty days with a relaxed pace",
   "Add a good lunch spot near each day's stops",
@@ -70,6 +72,16 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
   const homeLat = dest?.dest_lat ?? null;
   const homeLng = dest?.dest_lng ?? null;
   const refresh = useCallback(() => (tripId ? refreshTrip(tripId) : refreshList()), [tripId]);
+  // Progress while the AI works (chat.js aiProgress): the days with stops
+  // now, and how many there were when it started on the request.
+  const tripDays = dest?.days ?? NO_DAYS;
+  const filled = tripDays.filter((d) => d.stops?.length > 0).length;
+  const filledRef = useRef(filled);
+  useEffect(() => {
+    filledRef.current = filled;
+  }, [filled]);
+  const [filledAtStart, setFilledAtStart] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
 
   // Fetch the session's new steps (all of them when `reset`).
   const load = useCallback(async (id, reset = false) => {
@@ -82,6 +94,8 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
       for (const s of fresh) lastSeq.current = Math.max(lastSeq.current, s.seq);
       setSteps((prev) => (reset ? fresh : [...prev, ...fresh]));
       setSession(rest);
+      // First sight of a running turn: remember where the trip stood.
+      setFilledAtStart((was) => (rest.status === "running" ? (was ?? filledRef.current) : null));
       if (changedTrip(fresh)) refresh();
     } finally {
       loading.current = false;
@@ -105,6 +119,15 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
     const timer = setInterval(() => load(session.id).catch(setError), POLL_MS);
     return () => clearInterval(timer);
   }, [running, session?.id, load]);
+
+  // The clock under the chat ticks while it works.
+  useEffect(() => {
+    if (!running) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [running]);
 
   // Keep the newest message in view.
   useEffect(() => {
@@ -222,6 +245,10 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
   const examples = tripId ? TRIP_EXAMPLES : NEW_TRIP_EXAMPLES;
   const title = tripId ? "Ask AI" : "Plan a trip with AI";
   const busy = running || sending;
+  const asked = steps.findLast((s) => s.role === "user")?.created_at;
+  const progress = running
+    ? aiProgress({ startedAt: asked ? Date.parse(asked) : null, now, total: tripDays.length, filled, filledAtStart })
+    : null;
   // A list to pick from only where there's a choice (Ollama with several models).
   const canPick = modelNames.length > 1 && modelNames.includes(model);
 
@@ -280,11 +307,22 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
           <ChatItem key={item.key} item={item} />
         ))}
         {running && (
-          <p className="ai-working" role="status">
-            {/* waiting: the server is busy with other people's chats (AI_MAX_JOBS at once). */}
-            {session?.waiting ? "Waiting for another chat to finish" : "Working"}
-            <span className="ai-dots" aria-hidden="true" />
-          </p>
+          <div className="ai-working">
+            <p role="status">
+              {/* waiting: the server is busy with other people's chats (AI_MAX_JOBS at once). */}
+              {session?.waiting ? "Waiting for another chat to finish" : "Working"}
+              <span className="ai-dots" aria-hidden="true" />
+            </p>
+            {/* Outside the status line: a clock read out every second would be noise. */}
+            <p className="ai-progress-text">
+              {[progress.elapsed, progress.days && `${progress.days.done} of ${progress.days.total} days have stops`, progress.left]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            {progress.days && (
+              <progress className="ai-progress" value={progress.days.done} max={progress.days.total} aria-label="Days with stops" />
+            )}
+          </div>
         )}
         {session?.status === "confirm" && (
           <div className="ai-confirm" role="alert">

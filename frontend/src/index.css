@@ -2190,6 +2190,34 @@ button.ai-example {
 .ai-activity.done {
   color: var(--ok);
 }
+.ai-working p {
+  margin: 0;
+}
+.ai-progress-text {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+progress.ai-progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--border);
+  accent-color: var(--accent);
+}
+progress.ai-progress::-webkit-progress-bar {
+  background: var(--border);
+}
+progress.ai-progress::-webkit-progress-value {
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+progress.ai-progress::-moz-progress-bar {
+  background: var(--accent);
+}
 .ai-notice {
   text-align: center;
   font-style: italic;

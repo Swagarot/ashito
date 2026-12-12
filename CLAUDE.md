@@ -145,6 +145,15 @@ repo's git config); never the personal email.
   Transitous answered alone in 0.2-0.6 s but 2-4 at once took 2-6 s each
   and timed out. A day with an unanswered ride is `incomplete` and not
   stored on the device. Not tested: 3 ORS requests at once (no key here).
+- Progress while the AI works (2026-12-12, Roye asked for a rough
+  estimate): `aiProgress()` in ai/chat.js, shown under "Working": time
+  since the request, "N of M days have stops" + a bar (only when the trip
+  had empty days when asked; counted at the first poll of the turn), and a
+  guess from the pace so far ("about N min left", "finishing up"). No true
+  ETA: the model decides its steps as it goes. Live (qwen3.8:27b, think
+  off, 3 empty days): 2:44 searching, then all days in 5 s, then ~3 min
+  more "finishing up" (checks, notes, answer); so the guess jumps when a
+  model researches first and writes in a burst.
 - Backups: the `backup` service (`ashito-backup`, built from
   postgres:18.6-alpine so pg_dump matches; `docker/db-backup.sh`) dumps the DB daily at `BACKUP_TIME`, keeps
   `BACKUP_KEEP`, into `DATA_LOCATION/backups/ashito-db-*.dump`, and makes
