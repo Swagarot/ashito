@@ -4,6 +4,13 @@
 // aren't translated.
 export const RELEASES = [
   {
+    version: "0.0.9",
+    date: "2026-12-12",
+    notes: [
+      "Map previews and place photos on the trip cards load again when Ashito is opened over https (they stayed blank there).",
+    ],
+  },
+  {
     version: "0.0.8",
     date: "2026-12-12",
     notes: [

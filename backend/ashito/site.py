@@ -76,7 +76,11 @@ CSP = "; ".join([
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
-    "connect-src 'self' https://tiles.openfreemap.org",
+    # The offline helper (service worker, only on https and localhost) fetches
+    # the trip cards' map tiles and place photos itself to keep copies, and
+    # its fetches count as connections: without these two it was refused, and
+    # tiles and photos stayed blank behind HTTPS (fine on plain http).
+    "connect-src 'self' https://tiles.openfreemap.org https://tile.openstreetmap.org https://*.wikimedia.org",
     "worker-src 'self' blob:",
     "font-src 'self' data:",
     "object-src 'none'",

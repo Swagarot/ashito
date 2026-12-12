@@ -44,6 +44,17 @@ def test_security_headers_on_pages_files_and_api(site):
         assert h.get_all("X-Content-Type-Options") == ["nosniff"]  # never doubled
 
 
+def test_offline_helper_may_fetch_tiles_and_photos(site):
+    """The service worker downloads map tiles and Wikimedia photos itself (to
+    keep them for offline), so they must be allowed connections, not only
+    images: else they stay blank behind HTTPS, where the worker runs."""
+    for path in ("/", "/sw.js"):
+        connect = next(d for d in site.get(path).headers["Content-Security-Policy"].split("; ")
+                       if d.startswith("connect-src"))
+        for host in ("https://tile.openstreetmap.org", "https://*.wikimedia.org", "https://tiles.openfreemap.org"):
+            assert host in connect.split(), (path, host)
+
+
 def test_only_the_map_worker_may_eval(site):
     """MapLibre's worker runs the right-to-left text plugin with eval();
     that one file gets it, no page does."""
