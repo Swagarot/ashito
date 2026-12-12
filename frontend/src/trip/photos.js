@@ -12,6 +12,7 @@ import { createStore, del, entries, set } from "idb-keyval";
 import { getToken } from "../api.js";
 import { newId } from "../store/ops.js";
 import { refreshTrip } from "../store/store.js";
+import { t } from "../i18n.js";
 
 const idb = createStore("ashito-photos", "outbox");
 const listeners = new Set();
@@ -90,7 +91,7 @@ export async function flushPhotos() {
       if (!res.ok && res.status !== 409) {
         // Refused for good (not a photo, too big, the stop was deleted).
         const data = await res.json().catch(() => null);
-        lastError = data?.error ?? `Upload failed (${res.status})`;
+        lastError = data?.error ?? t("Upload failed ({status})", { status: res.status });
       }
       discardPhoto(item.id);
       touched.add(item.tripId);

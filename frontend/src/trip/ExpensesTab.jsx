@@ -4,10 +4,11 @@ import { DeleteIcon } from "../components/icons.jsx";
 import { formatDay } from "../dates.js";
 import { op } from "../store/ops.js";
 import { dispatch } from "../store/store.js";
-import { EXPENSE_CATEGORIES as CATEGORIES } from "./categories.js";
+import { EXPENSE_CATEGORIES as CATEGORIES, categoryEmoji, categoryLabel, categoryName } from "./categories.js";
 import { CURRENCIES, formatMoney, guessHomeCurrency, loadRates, toHome, totals } from "./currency.js";
 import { personName } from "./people.js";
 import { balances, settleUp } from "./split.js";
+import { t, tn } from "../i18n.js";
 
 // Expenses: each is entered in the currency actually paid (¥ in Japan), and
 // totals are shown in the trip's home currency (₪), using the last known
@@ -41,16 +42,16 @@ export default function ExpensesTab({ trip }) {
     <div className="tab-body">
       <div className="expense-summary">
         <div>
-          <span className="muted small">Total spent</span>
+          <span className="muted small">{t("Total spent")}</span>
           <strong className="expense-total">{formatMoney(sum.total, home)}</strong>
         </div>
         <label className="small">
-          Show in{" "}
+          {t("Show in")}{" "}
           <select
             value={home}
             disabled={!canEdit}
             onChange={(e) => dispatch(op.updateTrip(trip.id, { home_currency: e.target.value }))}
-            aria-label="Home currency"
+            aria-label={t("Home currency")}
           >
             {CURRENCIES.map((c) => (
               <option key={c}>{c}</option>
@@ -65,7 +66,7 @@ export default function ExpensesTab({ trip }) {
             .sort((a, b) => b[1] - a[1])
             .map(([cat, value]) => (
               <li key={cat}>
-                <span className="small">{CATEGORIES[cat] ?? cat}</span>
+                <span className="small">{categoryLabel(cat)}</span>
                 <span className="bar-track">
                   <span className="bar-fill" style={{ width: `${(value / biggest) * 100}%` }} />
                 </span>
@@ -76,10 +77,11 @@ export default function ExpensesTab({ trip }) {
       )}
       {sum.unconverted.length > 0 && (
         <p className="muted small">
-          {sum.unconverted.length} expense(s) not in the total: {rates ? "no exchange rate for that currency" : "exchange rates not loaded yet"}.
+          {tn(sum.unconverted.length, "{n} expense not in the total:", "{n} expenses not in the total:")}{" "}
+          {rates ? t("no exchange rate for that currency.") : t("exchange rates not loaded yet.")}
         </p>
       )}
-      {rates?.date && <p className="muted small">Rates from {rates.date} (European Central Bank).</p>}
+      {rates?.date && <p className="muted small">{t("Rates from {date} (European Central Bank).", { date: rates.date })}</p>}
 
       {shared && <Balances expenses={expenses} members={members} rates={rates?.rates} home={home} name={name} />}
 
@@ -91,23 +93,23 @@ export default function ExpensesTab({ trip }) {
           return (
             <li key={e.id} className="expense">
               <span className="expense-cat" aria-hidden="true">
-                {(CATEGORIES[e.category] ?? "📦").split(" ")[0]}
+                {categoryEmoji(e.category)}
               </span>
               <div className="stop-body">
-                <span>{e.note || (CATEGORIES[e.category] ?? e.category).split(" ").slice(1).join(" ")}</span>
+                <span>{e.note || categoryName(e.category)}</span>
                 <p className="muted small">
-                  {e.date ? formatDay(e.date) : "No date"}
-                  {shared && (e.paid_by ? ` · ${name(e.paid_by)} paid` : " · who paid?")}
-                  {shared && e.split_between?.length > 0 && ` · split: ${e.split_between.map(name).join(", ")}`}
+                  {e.date ? formatDay(e.date) : t("No date")}
+                  {shared && ` · ${e.paid_by ? t("{name} paid", { name: name(e.paid_by) }) : t("who paid?")}`}
+                  {shared && e.split_between?.length > 0 && ` · ${t("split: {names}", { names: e.split_between.map(name).join(", ") })}`}
                 </p>
                 {shared && canEdit && !e.paid_by && (
                   <select
                     className="small"
-                    aria-label="Who paid"
+                    aria-label={t("Who paid")}
                     value=""
                     onChange={(ev) => dispatch(op.updateItem("expenses", trip.id, e.id, { paid_by: ev.target.value }))}
                   >
-                    <option value="">Who paid?</option>
+                    <option value="">{t("Who paid?")}</option>
                     {members.map((m) => (
                       <option key={m.user_id} value={m.user_id}>
                         {name(m.user_id)}
@@ -122,7 +124,7 @@ export default function ExpensesTab({ trip }) {
               </div>
               {canEdit && (
                 <button
-                  aria-label="Delete expense"
+                  aria-label={t("Delete expense")}
                   className="danger icon-only"
                   onClick={() => dispatch(op.deleteItem("expenses", trip.id, e.id))}
                 >
@@ -139,30 +141,34 @@ export default function ExpensesTab({ trip }) {
 
 // Who owes whom, and the fewest payments that settle it (split.js).
 function Balances({ expenses, members, rates, home, name }) {
-  if (!rates) return <p className="muted small">Balances appear once exchange rates have loaded.</p>;
+  if (!rates) return <p className="muted small">{t("Balances appear once exchange rates have loaded.")}</p>;
   const { net, skipped } = balances(expenses, members, rates);
   const payments = settleUp(net);
   const money = (cents) => formatMoney(Math.abs(cents) / 100, home);
   return (
-    <section className="balances" aria-label="Balances">
-      <h3>Balances</h3>
+    <section className="balances" aria-label={t("Balances")}>
+      <h3>{t("Balances")}</h3>
       <ul>
         {Object.entries(net).map(([id, cents]) => (
           <li key={id} className={cents > 0 ? "owed" : cents < 0 ? "owes" : ""}>
             <span>{name(id)}</span>
             <span>
               {cents === 0
-                ? "settled"
-                : name(id) === "You"
-                  ? cents > 0 ? `get back ${money(cents)}` : `owe ${money(cents)}`
-                  : cents > 0 ? `gets back ${money(cents)}` : `owes ${money(cents)}`}
+                ? t("settled")
+                : name(id) === t("You")
+                  ? cents > 0
+                    ? t("you get back {amount}", { amount: money(cents) })
+                    : t("you owe {amount}", { amount: money(cents) })
+                  : cents > 0
+                    ? t("gets back {amount}", { amount: money(cents) })
+                    : t("owes {amount}", { amount: money(cents) })}
             </span>
           </li>
         ))}
       </ul>
       {payments.length > 0 && (
         <>
-          <h4 className="small">To settle up</h4>
+          <h4 className="small">{t("To settle up")}</h4>
           <ul className="payments">
             {payments.map((p, i) => (
               <li key={i}>
@@ -175,7 +181,11 @@ function Balances({ expenses, members, rates, home, name }) {
       )}
       {skipped.length > 0 && (
         <p className="muted small">
-          {skipped.length} expense(s) not counted: who paid is not set, or there is no exchange rate for the currency.
+          {tn(
+            skipped.length,
+            "{n} expense not counted: who paid is not set, or there is no exchange rate for the currency.",
+            "{n} expenses not counted: who paid is not set, or there is no exchange rate for the currency.",
+          )}
         </p>
       )}
     </section>
@@ -232,12 +242,12 @@ function ExpenseForm({ trip, members, me, name }) {
     <form className="form expense-form" onSubmit={add}>
       <div className="form-row">
         <label className="grow">
-          Amount
+          {t("Amount")}
           <input type="number" inputMode="decimal" min="0.01" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} />
         </label>
         <label>
-          Currency
-          <select aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+          {t("Currency")}
+          <select aria-label={t("Currency")} value={currency} onChange={(e) => setCurrency(e.target.value)}>
             {CURRENCIES.map((c) => (
               <option key={c}>{c}</option>
             ))}
@@ -246,28 +256,28 @@ function ExpenseForm({ trip, members, me, name }) {
       </div>
       <div className="form-row">
         <label>
-          Category
-          <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
-            {Object.entries(CATEGORIES).map(([value, text]) => (
+          {t("Category")}
+          <select aria-label={t("Category")} value={category} onChange={(e) => setCategory(e.target.value)}>
+            {Object.keys(CATEGORIES).map((value) => (
               <option key={value} value={value}>
-                {text}
+                {categoryLabel(value)}
               </option>
             ))}
           </select>
         </label>
         <label>
-          Date
+          {t("Date")}
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
       </div>
       <label>
-        Note
-        <input maxLength={300} placeholder="Ramen at Ichiran" value={note} onChange={(e) => setNote(e.target.value)} />
+        {t("Note")}
+        <input maxLength={300} placeholder={t("Ramen at Ichiran")} value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
       {members && (
         <>
           <label>
-            Paid by
+            {t("Paid by")}
             <select value={paidBy ?? ""} onChange={(e) => setPaidBy(e.target.value)}>
               {members.map((m) => (
                 <option key={m.user_id} value={m.user_id}>
@@ -277,7 +287,7 @@ function ExpenseForm({ trip, members, me, name }) {
             </select>
           </label>
           <fieldset className="split-between">
-            <legend>Split between</legend>
+            <legend>{t("Split between")}</legend>
             {members.map((m) => (
               <label key={m.user_id} className="check">
                 <input type="checkbox" checked={sharing.includes(m.user_id)} onChange={() => toggle(m.user_id)} />
@@ -288,7 +298,7 @@ function ExpenseForm({ trip, members, me, name }) {
         </>
       )}
       <button type="submit" className="primary">
-        Add expense
+        {t("Add expense")}
       </button>
     </form>
   );

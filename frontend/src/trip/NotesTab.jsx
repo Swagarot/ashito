@@ -2,6 +2,7 @@ import { useState } from "react";
 import { DeleteIcon } from "../components/icons.jsx";
 import { op } from "../store/ops.js";
 import { dispatch } from "../store/store.js";
+import { t } from "../i18n.js";
 
 // Notes (free text, saved when you leave the box) and a checklist (packing,
 // bookings, to-dos).
@@ -27,11 +28,11 @@ export default function NotesTab({ trip }) {
   return (
     <div className="tab-body">
       <label className="form notes-field">
-        <strong>Notes</strong>
+        <strong>{t("Notes")}</strong>
         <textarea
           rows={6}
           maxLength={5000}
-          placeholder="Flight numbers, hotel addresses, ideas…"
+          placeholder={t("Flight numbers, hotel addresses, ideas…")}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           onBlur={saveNotes}
@@ -40,7 +41,7 @@ export default function NotesTab({ trip }) {
 
       <div className="checklist">
         <strong>
-          Checklist {items.length > 0 && <span className="muted small">{done}/{items.length} done</span>}
+          {t("Checklist")}{" "}{items.length > 0 && <span className="muted small">{done}/{items.length}{" "}{t("done")}</span>}
         </strong>
         <ul>
           {items.map((item) => (
@@ -54,7 +55,7 @@ export default function NotesTab({ trip }) {
                 <span>{item.text}</span>
               </label>
               <button
-                aria-label={`Remove ${item.text}`}
+                aria-label={t("Remove {name}", { name: item.text })}
                 className="danger icon-only"
                 onClick={() => dispatch(op.deleteItem("checklist", trip.id, item.id))}
               >
@@ -64,8 +65,8 @@ export default function NotesTab({ trip }) {
           ))}
         </ul>
         <form className="search-row" onSubmit={addItem}>
-          <input placeholder="Passport, adapter, JR pass…" maxLength={300} value={newItem} onChange={(e) => setNewItem(e.target.value)} />
-          <button type="submit">Add</button>
+          <input placeholder={t("Passport, adapter, JR pass…")} maxLength={300} value={newItem} onChange={(e) => setNewItem(e.target.value)} />
+          <button type="submit">{t("Add")}</button>
         </form>
       </div>
     </div>

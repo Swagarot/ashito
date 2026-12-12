@@ -15,6 +15,7 @@ import { TileLayer, useMap } from "react-leaflet";
 import { ATTRIBUTION as OSM_ATTRIBUTION, TILE_URL as OSM_TILES } from "./map.js";
 import { applyLanguage } from "./mapLabels.js";
 import { effectiveTheme, useLanguage, useTheme } from "../settings.js";
+import { t } from "../i18n.js";
 
 // The map's background, drawn in the browser from vector tiles
 // (OpenFreeMap: free, no key, OpenStreetMap data) by MapLibre, inside Leaflet
@@ -78,7 +79,7 @@ function RasterFallback() {
       url={OSM_TILES}
       noWrap
       className="raster-tiles"
-      attribution={`${OSM_ATTRIBUTION} · basic map: this browser has WebGL2 off, so labels stay in the local language`}
+      attribution={`${OSM_ATTRIBUTION} · ${t("basic map: this browser has WebGL2 off, so labels stay in the local language")}`}
     />
   );
 }

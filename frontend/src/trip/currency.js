@@ -2,6 +2,7 @@
 // converting expenses into the trip's home currency.
 import { createStore, get, set } from "idb-keyval";
 import { api } from "../api.js";
+import { getLanguage } from "../settings.js";
 
 // The ~30 currencies the ECB publishes rates for (the converter's limit).
 export const CURRENCIES = [
@@ -21,7 +22,7 @@ export function guessHomeCurrency() {
 
 export function formatMoney(amount, currency) {
   try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 2 }).format(amount);
+    return new Intl.NumberFormat(getLanguage(), { style: "currency", currency, maximumFractionDigits: 2 }).format(amount);
   } catch {
     return `${amount.toFixed(2)} ${currency}`;
   }

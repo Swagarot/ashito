@@ -14,6 +14,7 @@ import {
   useTips,
 } from "../settings.js";
 import { useSyncStatus } from "../store/hooks.js";
+import { t, tn } from "../i18n.js";
 
 // "Change password" in the menu: opens a small form. Changing it logs out
 // your other devices; this one stays in.
@@ -32,14 +33,14 @@ function ChangePassword() {
       setNext("");
       setState("done");
     } catch (err) {
-      setState(err.message || "Couldn't change the password.");
+      setState(err.message || t("Couldn't change the password."));
     }
   }
 
   if (!open) {
     return (
       <button className="menu-item" onClick={() => setOpen(true)}>
-        <span aria-hidden="true">🔑</span> Change password
+        <span aria-hidden="true">🔑</span>{" "}{t("Change password")}
       </button>
     );
   }
@@ -48,8 +49,8 @@ function ChangePassword() {
       <input
         type="password"
         required
-        placeholder="Current password"
-        aria-label="Current password"
+        placeholder={t("Current password")}
+        aria-label={t("Current password")}
         autoComplete="current-password"
         value={current}
         onChange={(e) => setCurrent(e.target.value)}
@@ -59,20 +60,20 @@ function ChangePassword() {
         required
         minLength={8}
         maxLength={128}
-        placeholder="New password (8+ characters)"
-        aria-label="New password"
+        placeholder={t("New password (8+ characters)")}
+        aria-label={t("New password")}
         autoComplete="new-password"
         value={next}
         onChange={(e) => setNext(e.target.value)}
       />
-      {state === "done" && <p className="hint" role="status">Changed. Your other devices were logged out.</p>}
+      {state === "done" && <p className="hint" role="status">{t("Changed. Your other devices were logged out.")}</p>}
       {state && state !== "busy" && state !== "done" && <p className="error" role="alert">{state}</p>}
       <span className="menu-password-actions">
         <button type="submit" className="primary" disabled={state === "busy"}>
-          {state === "busy" ? "Please wait…" : "Change"}
+          {state === "busy" ? t("Please wait…") : t("Change")}
         </button>
         <button type="button" className="link" onClick={() => (setOpen(false), setState(null))}>
-          Close
+          {t("Close")}
         </button>
       </span>
     </form>
@@ -91,7 +92,7 @@ export default function AppMenu({ onNavigate }) {
 
   // Logging out wipes this device's copy, including changes not yet synced.
   const confirmLogout = (end = logout) => {
-    if (pending === 0 || window.confirm(`${pending} change(s) haven't synced yet and will be lost. Log out anyway?`)) {
+    if (pending === 0 || window.confirm(tn(pending, "{n} change hasn't synced yet and will be lost. Log out anyway?", "{n} changes haven't synced yet and will be lost. Log out anyway?"))) {
       end();
     }
   };
@@ -99,12 +100,12 @@ export default function AppMenu({ onNavigate }) {
   return (
     <div className="app-menu">
       <Link to="/" className="menu-item" onClick={onNavigate}>
-        <span aria-hidden="true">🗺️</span> All trips
+        <span aria-hidden="true">🗺️</span>{" "}{t("All trips")}
       </Link>
       <label className="menu-item">
         <span aria-hidden="true">🌐</span>
-        <span className="menu-label">Names on the map</span>
-        <select value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Language for map and place names">
+        <span className="menu-label">{t("Language")}</span>
+        <select value={language} onChange={(e) => setLanguage(e.target.value)} aria-label={t("Language of the app and the map")}>
           {Object.entries(LANGUAGES).map(([code, name]) => (
             <option key={code} value={code}>
               {name}
@@ -114,18 +115,18 @@ export default function AppMenu({ onNavigate }) {
       </label>
       <div className="menu-item">
         <span aria-hidden="true">🎨</span>
-        <span className="menu-label">Theme</span>
-        <div className="segmented" role="radiogroup" aria-label="Theme">
+        <span className="menu-label">{t("Theme")}</span>
+        <div className="segmented" role="radiogroup" aria-label={t("Theme")}>
           {Object.entries(THEMES).map(([value, name]) => (
             <button key={value} role="radio" aria-checked={theme === value} onClick={() => setTheme(value)}>
-              {name}
+              {t(name)}
             </button>
           ))}
         </div>
       </div>
-      <label className="menu-item" title="Small notes that point out where things are">
+      <label className="menu-item" title={t("Small notes that point out where things are")}>
         <span aria-hidden="true">💡</span>
-        <span className="menu-label">Show tips</span>
+        <span className="menu-label">{t("Show tips")}</span>
         <input type="checkbox" checked={tips.on} onChange={(e) => setTipsOn(e.target.checked)} />
       </label>
       {user && (
@@ -133,7 +134,7 @@ export default function AppMenu({ onNavigate }) {
           <span aria-hidden="true">👤</span>
           <span className="menu-label muted small">{user.email}</span>
           <button className="link" onClick={() => confirmLogout()}>
-            Log out
+            {t("Log out")}
           </button>
         </div>
       )}
@@ -141,11 +142,11 @@ export default function AppMenu({ onNavigate }) {
       {user && (
         // E.g. a lost phone: ends the login on every device, this one too.
         <button className="menu-item" onClick={() => confirmLogout(logoutEverywhere)}>
-          <span aria-hidden="true">🔒</span> Log out on all devices
+          <span aria-hidden="true">🔒</span>{" "}{t("Log out on all devices")}
         </button>
       )}
       {/* Set when the image is built (APP_VERSION): 0.0.1, or main-<commit>. */}
-      <p className="menu-version muted small">Ashito {import.meta.env.VITE_APP_VERSION || "dev"}</p>
+      <p className="menu-version muted small">{t("Ashito")}{" "}{import.meta.env.VITE_APP_VERSION || "dev"}</p>
     </div>
   );
 }

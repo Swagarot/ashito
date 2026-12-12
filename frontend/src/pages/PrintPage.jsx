@@ -9,6 +9,7 @@ import { dayRouteRequest, loadRoutes } from "../trip/routes.js";
 import docCss from "../trip/trip-document.css?raw";
 import { sketchMap } from "../trip/export.js";
 import TripDocument from "../trip/TripDocument.jsx";
+import { t } from "../i18n.js";
 
 // /trips/<id>/print: the trip as a document.
 // "Save as PDF" = the browser's own print dialog (every browser can print to
@@ -73,7 +74,7 @@ export default function PrintPage() {
   const mapUrl = mapReady ? mapImage.url : null;
 
   async function keepsake() {
-    setSaving("Collecting photos…");
+    setSaving(t("Collecting photos…"));
     try {
       // Loaded only when needed: it brings React's HTML renderer (~150 kB).
       const { buildKeepsake, downloadFile, keepsakeFileName } = await import("../trip/keepsake.js");
@@ -82,19 +83,19 @@ export default function PrintPage() {
         routeFor,
         meId: user?.id,
         mapImage: mapUrl,
-        onProgress: (done, total) => setSaving(`Collecting photos ${done}/${total}…`),
+        onProgress: (done, total) => setSaving(t("Collecting photos {done}/{total}…", { done, total })),
       });
       downloadFile(keepsakeFileName(trip.name), html);
       setSaving(null);
     } catch (err) {
-      setSaving(`Couldn't make the file: ${err.message}`);
+      setSaving(t("Couldn't make the file: {error}", { error: err.message }));
     }
   }
 
   if (!trip) {
     return (
       <main className="page">
-        <p className="muted">{trip === null ? "This trip doesn't exist." : "Loading…"}</p>
+        <p className="muted">{trip === null ? t("This trip doesn't exist.") : t("Loading…")}</p>
       </main>
     );
   }
@@ -103,19 +104,18 @@ export default function PrintPage() {
     <main className="print-page">
       <style>{docCss}</style>
       <div className="print-toolbar">
-        <Link to={`/trips/${trip.id}`}>← Back to the trip</Link>
+        <Link to={`/trips/${trip.id}`}>{t("← Back to the trip")}</Link>
         <span className="grow" />
         <button className="primary" onClick={() => window.print()} disabled={!mapReady}>
-          {mapReady ? "Print / Save as PDF" : "Drawing the map…"}
+          {mapReady ? t("Print / Save as PDF") : t("Drawing the map…")}
         </button>
         <button onClick={keepsake} disabled={saving?.endsWith("…")}>
-          Download keepsake
+          {t("Download keepsake")}
         </button>
         {saving && <span className="muted small">{saving}</span>}
       </div>
       <p className="muted small print-hint">
-        PDF: press "Print / Save as PDF" and choose "Save as PDF" as the printer. Keepsake: one .html file with
-        everything inside, photos included; it opens in any browser, offline, forever.
+        {t("PDF: press \"Print / Save as PDF\" and choose \"Save as PDF\" as the printer. Keepsake: one .html file with everything inside, photos included; it opens in any browser, offline, forever.")}
       </p>
       <TripDocument trip={trip} rates={rates} routeFor={routeFor} meId={user?.id} mapImage={mapUrl} />
     </main>

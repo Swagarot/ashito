@@ -1,6 +1,7 @@
 // Straight-line ("as the crow flies") distance between two points on Earth,
 // with the haversine formula. Used between stops when no route is known
 // (offline, or before the routing service has answered).
+import { t } from "./i18n.js";
 export function distanceKm(a, b) {
   const rad = (deg) => (deg * Math.PI) / 180;
   const dLat = rad(b.lat - a.lat);
@@ -10,16 +11,16 @@ export function distanceKm(a, b) {
 }
 
 export function formatDistance(km) {
-  if (km < 1) return `${Math.round(km * 1000 / 10) * 10} m`;
-  return `${km < 10 ? km.toFixed(1) : Math.round(km)} km`;
+  if (km < 1) return t("{n} m", { n: Math.round((km * 1000) / 10) * 10 });
+  return t("{n} km", { n: km < 10 ? km.toFixed(1) : Math.round(km) });
 }
 
 export function formatDuration(seconds) {
   const minutes = Math.max(1, Math.round(seconds / 60));
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return t("{n} min", { n: minutes });
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return m ? `${h} h ${m} min` : `${h} h`;
+  return m ? t("{h} h {m} min", { h, m }) : t("{h} h", { h });
 }
 
 // The middle of a set of points: where place search should look first.

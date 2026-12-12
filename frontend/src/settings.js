@@ -1,7 +1,10 @@
-// The app's language for names: map labels, transit lines and stations, and
-// place details. (The app's own buttons and texts stay in English.)
+// The app's language: its own texts (i18n.js, locales/), and the names on
+// the map, transit lines and stations, and place details.
 // Stored on the device; changing it updates every open map at once.
 import { useSyncExternalStore } from "react";
+
+// Marks a text for translation (see i18n.js tk; i18n.js imports this file).
+const tk = (text) => text;
 
 export const LANGUAGES = {
   en: "English",
@@ -47,6 +50,12 @@ export function setLanguage(value) {
   listeners.forEach((l) => l());
 }
 
+// Told when the language changes (i18n.js loads that language's texts).
+export function onLanguage(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export function useLanguage() {
   return useSyncExternalStore(
     (l) => {
@@ -61,7 +70,7 @@ export function useLanguage() {
 // "system" follows the device's light/dark setting. The chosen theme is written
 // to <html data-theme="light|dark|dim">; index.css defines the colours for each,
 // and the map switches to a matching style (BaseMap.jsx).
-export const THEMES = { system: "System", light: "Light", dark: "Dark", dim: "Dim" };
+export const THEMES = { system: tk("System"), light: tk("Light"), dark: tk("Dark"), dim: tk("Dim") };
 
 const THEME_KEY = "ashito.theme";
 const themeListeners = new Set();
@@ -130,7 +139,7 @@ export const RTL_LANGUAGES = new Set(["he"]);
 // estimated times: instant, works offline, costs nothing. "real": the actual
 // roads and transit rides, loaded from the server (trip/routes.js; the routing
 // service allows a limited number a day). "off": no lines. Per device.
-export const ROUTE_LINES = { off: "Off", straight: "Straight", real: "Routes" };
+export const ROUTE_LINES = { off: tk("Off"), straight: tk("Straight"), real: tk("Routes") };
 
 const LINES_KEY = "ashito.routeLines";
 const linesListeners = new Set();

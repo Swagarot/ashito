@@ -104,6 +104,25 @@ def test_ride_the_service_did_not_answer_marks_the_day_incomplete(client, alice,
     assert client.post("/routes", json=other, headers=alice).json["incomplete"] is False
 
 
+def test_a_busy_queue_or_a_long_day_does_not_hold_the_request(client, alice, fake_transitous, monkeypatch):
+    """Rides wait at most QUEUE_WAIT for their turn, and a day stops asking
+    after DAY_BUDGET; what's left is unanswered (incomplete, asked again)."""
+    monkeypatch.setattr(transit, "QUEUE_WAIT", 0.05)
+    body = {"mode": "transit", "points": [[35.1, 139.1], [35.2, 139.2]], "date": "2026-10-17"}
+    transit._upstream.acquire()  # someone else's ride is being asked
+    try:
+        res = client.post("/routes", json=body, headers=alice).json
+    finally:
+        transit._upstream.release()
+    assert res["incomplete"] is True and res["legs"] == [None] and fake_transitous == []
+
+    clock = iter([0, 0, 100, 100, 100])
+    monkeypatch.setattr(transit.time, "monotonic", lambda: next(clock))
+    three = {"mode": "transit", "points": [[35.3, 139.3], [35.4, 139.4], [35.5, 139.5]], "date": "2026-10-17"}
+    res = client.post("/routes", json=three, headers=alice).json
+    assert res["legs"][0] is not None and res["legs"][1] is None and res["incomplete"] is True
+
+
 def test_transit_is_cached_per_pair_and_date(client, alice, fake_transitous):
     body = {"mode": "transit", "points": [[35.68, 139.76], [35.65, 139.70]], "date": "2026-10-17"}
     client.post("/routes", json=body, headers=alice)

@@ -44,6 +44,17 @@ def test_security_headers_on_pages_files_and_api(site):
         assert h.get_all("X-Content-Type-Options") == ["nosniff"]  # never doubled
 
 
+def test_only_the_map_worker_may_eval(site):
+    """MapLibre's worker runs the right-to-left text plugin with eval();
+    that one file gets it, no page does."""
+    worker = site.get("/assets/maplibre-gl-worker-AbC12_x.js").headers["Content-Security-Policy"]
+    assert "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval';" in worker
+    others = ("/", "/assets/index-abc123.js", "/assets/maplibre-gl-worker-x.js.map",
+              "/x/assets/maplibre-gl-worker-a.js")
+    for path in others:
+        assert "unsafe-eval" not in site.get(path).headers["Content-Security-Policy"], path
+
+
 def test_unknown_api_path_is_not_index_html(site):
     assert site.get("/api/nope").status_code == 404
 

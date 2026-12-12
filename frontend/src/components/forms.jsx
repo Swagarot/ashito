@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import { parseCoordinates } from "../coords.js";
 import DestinationInput from "./DestinationInput.jsx";
+import { t } from "../i18n.js";
 
 // Loaded on demand, like the trip map (Leaflet is large).
 const MapPicker = lazy(() => import("./MapPicker.jsx"));
@@ -40,11 +41,11 @@ function Actions({ busy, label, onCancel }) {
   return (
     <div className="form-actions">
       <button type="submit" className="primary" disabled={busy}>
-        {busy ? "Saving…" : label}
+        {busy ? t("Saving…") : label}
       </button>
       {onCancel && (
         <button type="button" onClick={onCancel} disabled={busy}>
-          Cancel
+          {t("Cancel")}
         </button>
       )}
     </div>
@@ -53,7 +54,7 @@ function Actions({ busy, label, onCancel }) {
 
 // nameLocked: editors of someone else's trip change everything but its name
 // (renaming is the owner's call; the server refuses it too).
-export function TripForm({ trip, onSubmit, onCancel, submitLabel = "Save", nameLocked = false }) {
+export function TripForm({ trip, onSubmit, onCancel, submitLabel = t("Save"), nameLocked = false }) {
   const [values, bind] = useFields({
     name: trip?.name,
     start_date: trip?.start_date,
@@ -69,7 +70,7 @@ export function TripForm({ trip, onSubmit, onCancel, submitLabel = "Save", nameL
   const [busy, handle] = useSubmit(onSubmit);
 
   // No name typed? "Trip to Japan" from the destination, like Wanderlog.
-  const autoName = destination.destination ? `Trip to ${destination.destination}` : "";
+  const autoName = destination.destination ? t("Trip to {place}", { place: destination.destination }) : "";
 
   const submit = (e) =>
     handle(e, {
@@ -83,33 +84,33 @@ export function TripForm({ trip, onSubmit, onCancel, submitLabel = "Save", nameL
   return (
     <form className="form" onSubmit={submit}>
       <label>
-        Where to?
+        {t("Where to?")}
         <DestinationInput value={destination} onChange={setDestination} />
       </label>
       <label>
-        Trip name {autoName && <span className="hint">optional</span>}
+        {t("Trip name")}{" "}{autoName && <span className="hint">{t("optional")}</span>}
         <input
           required={!autoName}
           maxLength={200}
-          placeholder={autoName || "Japan in spring"}
+          placeholder={autoName || t("Japan in spring")}
           disabled={nameLocked}
-          title={nameLocked ? "Only the trip's owner can rename it" : undefined}
+          title={nameLocked ? t("Only the trip's owner can rename it") : undefined}
           {...bind("name")}
         />
       </label>
       <div className="form-row">
         <label>
-          Start
+          {t("Start")}
           <input type="date" {...bind("start_date")} />
         </label>
         <label>
-          End
+          {t("End")}
           <input type="date" min={values.start_date || undefined} {...bind("end_date")} />
         </label>
       </div>
       {trip && (
         <label>
-          Notes
+          {t("Notes")}
           <textarea rows={3} maxLength={5000} {...bind("notes")} />
         </label>
       )}
@@ -129,19 +130,19 @@ export function DayForm({ day, onSubmit, onCancel }) {
     <form className="form" onSubmit={submit}>
       <div className="form-row">
         <label>
-          Title
-          <input maxLength={200} placeholder="Tokyo, Asakusa" {...bind("title")} />
+          {t("Title")}
+          <input maxLength={200} placeholder={t("Tokyo, Asakusa")} {...bind("title")} />
         </label>
         <label>
-          Date
+          {t("Date")}
           <input type="date" {...bind("date")} />
         </label>
       </div>
       <label>
-        Notes
+        {t("Notes")}
         <textarea rows={2} maxLength={5000} {...bind("notes")} />
       </label>
-      <Actions busy={busy} label="Save day" onCancel={onCancel} />
+      <Actions busy={busy} label={t("Save day")} onCancel={onCancel} />
     </form>
   );
 }
@@ -156,7 +157,7 @@ function currentPin(text) {
   }
 }
 
-export function StopForm({ stop, near, onSubmit, onCancel, submitLabel = "Save stop" }) {
+export function StopForm({ stop, near, onSubmit, onCancel, submitLabel = t("Save stop") }) {
   const [picking, setPicking] = useState(false);
   const [values, bind, setValues] = useFields({
     name: stop?.name,
@@ -191,39 +192,39 @@ export function StopForm({ stop, near, onSubmit, onCancel, submitLabel = "Save s
     <form className="form" onSubmit={submit}>
       <div className="form-row">
         <label className="grow">
-          Place
-          <input required maxLength={200} placeholder="Senso-ji temple" {...bind("name")} />
+          {t("Place")}
+          <input required maxLength={200} placeholder={t("Senso-ji temple")} {...bind("name")} />
         </label>
         <label>
-          Time
+          {t("Time")}
           <input type="time" {...bind("time")} />
         </label>
       </div>
       <label>
-        Address
+        {t("Address")}
         <input maxLength={500} {...bind("address")} />
       </label>
       <div className="coords-field">
         <label>
-          Coordinates <span className="hint">optional, lat, lng</span>
+          {t("Coordinates")}{" "}<span className="hint">{t("optional, lat, lng")}</span>
           <input inputMode="decimal" placeholder="35.7148, 139.7967" {...bind("coords")} />
         </label>
         <button type="button" aria-pressed={picking} onClick={() => setPicking((p) => !p)}>
-          {picking ? "Done" : "Pick on map"}
+          {picking ? t("Done") : t("Pick on map")}
         </button>
       </div>
       {picking && (
-        <Suspense fallback={<div className="map map-picker map-placeholder">Loading map…</div>}>
+        <Suspense fallback={<div className="map map-picker map-placeholder">{t("Loading map…")}</div>}>
           <MapPicker
             value={currentPin(values.coords)}
             near={near}
             onPick={(lat, lng) => setValues((v) => ({ ...v, coords: `${lat}, ${lng}` }))}
           />
-          <p className="hint">Tap the map to place the stop.</p>
+          <p className="hint">{t("Tap the map to place the stop.")}</p>
         </Suspense>
       )}
       <label>
-        Notes
+        {t("Notes")}
         <textarea rows={2} maxLength={5000} {...bind("notes")} />
       </label>
       {error && (

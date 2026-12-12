@@ -21,6 +21,7 @@ import { dayRouteRequest, loadRoutes } from "../trip/routes.js";
 import { cellKey, dayLocation, dayWeather, loadForecast } from "../trip/weather.js";
 import WeatherTab from "../trip/WeatherTab.jsx";
 import Tip from "../components/Tip.jsx";
+import { t, tk, tn } from "../i18n.js";
 
 // Map-first trip page, laid out like Google Maps: the map fills the screen, a
 // search bar floats on top (quick add), and everything else lives in a drawer
@@ -30,11 +31,11 @@ const TripMap = lazy(() => import("../components/TripMap.jsx"));
 const AiChat = lazy(() => import("../ai/AiChat.jsx"));
 
 const TABS = [
-  ["itinerary", "Itinerary"],
-  ["ideas", "Ideas"],
-  ["expenses", "Expenses"],
-  ["notes", "Notes"],
-  ["weather", "Weather"],
+  ["itinerary", tk("Itinerary")],
+  ["ideas", tk("Ideas")],
+  ["expenses", tk("Expenses")],
+  ["notes", tk("Notes")],
+  ["weather", tk("Weather")],
 ];
 // What the AI is doing, for the map (ai/chat.js aiActivity): nothing yet.
 const NO_AI = { cursor: null, ghosts: [], touched: [] };
@@ -209,14 +210,14 @@ export default function TripPage() {
     return (
       <main className="page">
         <Link to="/" className="back">
-          ← All trips
+          {t("← All trips")}
         </Link>
         {trip === null ? (
-          <p>This trip doesn't exist, was deleted, or you're no longer on it.</p>
+          <p>{t("This trip doesn't exist, was deleted, or you're no longer on it.")}</p>
         ) : online ? (
-          <p className="muted">Loading…</p>
+          <p className="muted">{t("Loading…")}</p>
         ) : (
-          <p className="muted">You're offline, and this trip hasn't been opened on this device before.</p>
+          <p className="muted">{t("You're offline, and this trip hasn't been opened on this device before.")}</p>
         )}
       </main>
     );
@@ -230,10 +231,13 @@ export default function TripPage() {
 
   // Where the search bar can put a place: any day, a brand-new day, or Ideas.
   const targets = [
-    ...trip.days.map((d, i) => ({ id: d.id, label: `Day ${i + 1}${d.date ? ` · ${formatDay(d.date)}` : ""}` })),
-    { id: "new-day", label: "A new day" },
-    { id: "ideas", label: "Ideas (no day yet)" },
-    { id: "stay", label: "Where I'm staying" },
+    ...trip.days.map((d, i) => ({
+      id: d.id,
+      label: t("Day {n}", { n: i + 1 }) + (d.date ? ` · ${formatDay(d.date)}` : ""),
+    })),
+    { id: "new-day", label: t("A new day") },
+    { id: "ideas", label: t("Ideas (no day yet)") },
+    { id: "stay", label: t("Where I'm staying") },
   ];
 
   async function quickAdd(fields, target) {
@@ -258,7 +262,7 @@ export default function TripPage() {
     <TripViewContext.Provider value={view}>
       <main className={`trip-screen side-${side}${open ? " drawer-open" : ""}${aiPanel ? " ai-side-open" : ""}`}>
         <div className="map-layer">
-          <Suspense fallback={<div className="map map-placeholder">Loading map…</div>}>
+          <Suspense fallback={<div className="map map-placeholder">{t("Loading map…")}</div>}>
             <TripMap days={trip.days} trip={trip} />
           </Suspense>
         </div>
@@ -266,25 +270,24 @@ export default function TripPage() {
           compact
           near={near}
           targets={readOnly ? null : targets}
-          addLabel="Add"
+          addLabel={t("Add")}
           onAdd={readOnly ? null : quickAdd}
           below={
             <>
               <Tip id="menu" order={TIPS} when={!open} className="tip-under">
                 {isDesktop() ? (
                   <>
-                    <strong>☰ opens your itinerary:</strong> the days and their stops, ideas, costs, notes and weather.
+                    <strong>{t("☰ opens your itinerary:")}</strong>{" "}{t("the days and their stops, ideas, costs, notes and weather.")}
                   </>
                 ) : (
                   <>
-                    <strong>Your itinerary is in the panel at the bottom:</strong> drag it up, or tap ☰. Days, stops,
-                    ideas, costs, notes and weather.
+                    <strong>{t("Your itinerary is in the panel at the bottom:")}</strong>{" "}{t("drag it up, or tap ☰. Days, stops, ideas, costs, notes and weather.")}
                   </>
                 )}
               </Tip>
               {!readOnly && (
                 <Tip id="search" order={TIPS} when={!open} className="tip-under">
-                  <strong>Search a place</strong> to add it to a day, your ideas or where you're staying.
+                  <strong>{t("Search a place")}</strong>{" "}{t("to add it to a day, your ideas or where you're staying.")}
                 </Tip>
               )}
             </>
@@ -293,13 +296,13 @@ export default function TripPage() {
             <>
               <button
                 className="icon-btn menu-btn"
-                aria-label={open ? "Close trip panel" : "Open trip panel"}
+                aria-label={open ? t("Close trip panel") : t("Open trip panel")}
                 aria-expanded={open}
                 onClick={() => setOpen((o) => !o)}
               >
                 ☰
               </button>
-              <Link to="/" className="icon-btn home-btn" aria-label="All trips" title="All trips">
+              <Link to="/" className="icon-btn home-btn" aria-label={t("All trips")} title={t("All trips")}>
                 <HomeIcon />
               </Link>
             </>
@@ -324,8 +327,8 @@ export default function TripPage() {
           <>
             {/* Kept mounted while hidden: the AI keeps working and the map
                 keeps showing what it does. */}
-            <aside className={`ai-side${aiOpen ? "" : " hidden"}`} aria-label="AI assistant" aria-hidden={!aiOpen}>
-              <Suspense fallback={<p className="muted">Loading…</p>}>
+            <aside className={`ai-side${aiOpen ? "" : " hidden"}`} aria-label={t("AI assistant")} aria-hidden={!aiOpen}>
+              <Suspense fallback={<p className="muted">{t("Loading…")}</p>}>
                 <AiChat
                   key={trip.id}
                   tripId={trip.id}
@@ -337,8 +340,8 @@ export default function TripPage() {
               </Suspense>
             </aside>
             {!aiOpen && (
-              <button className="ai-fab" onClick={() => setAiOpen(true)} aria-label="Open the AI assistant">
-                AI
+              <button className="ai-fab" onClick={() => setAiOpen(true)} aria-label={t("Open the AI assistant")}>
+                {t("AI")}
                 {aiNow.cursor && <span className="ai-fab-dot" aria-hidden="true" />}
               </button>
             )}
@@ -436,7 +439,7 @@ function Drawer({ trip, tab, setTab, badDays, open, setOpen, readOnly, children 
   };
 
   function deleteTrip() {
-    if (!window.confirm(`Delete "${trip.name}" with everything in it?`)) return;
+    if (!window.confirm(t("Delete “{name}” with everything in it?", { name: trip.name }))) return;
     dispatch(op.deleteTrip(trip.id));
     navigate("/");
   }
@@ -448,7 +451,7 @@ function Drawer({ trip, tab, setTab, badDays, open, setOpen, readOnly, children 
       ref={sheetRef}
       className={`drawer sheet-${sheet}${open ? " open" : ""}${dragHeight != null ? " dragging" : ""}`}
       style={style}
-      aria-label="Trip planner"
+      aria-label={t("Trip planner")}
       aria-hidden={!open && isDesktop() ? true : undefined}
       onPointerDown={onSheetDown}
       onPointerMove={onSheetMove}
@@ -466,7 +469,7 @@ function Drawer({ trip, tab, setTab, badDays, open, setOpen, readOnly, children 
         className="sheet-handle"
         role="button"
         tabIndex={0}
-        aria-label="Resize panel"
+        aria-label={t("Resize panel")}
         onClick={cycleSheet}
         onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && cycleSheet()}
       >
@@ -474,33 +477,33 @@ function Drawer({ trip, tab, setTab, badDays, open, setOpen, readOnly, children 
       </div>
 
       <header className="drawer-head">
-        <Link to="/" className="icon-btn home-btn" aria-label="All trips" title="All trips">
+        <Link to="/" className="icon-btn home-btn" aria-label={t("All trips")} title={t("All trips")}>
           <HomeIcon />
         </Link>
         <div className="panel-title">
           <h1>{trip.name}</h1>
           <p className="muted small">
-            {[trip.destination, formatRange(trip.start_date, trip.end_date), `${trip.days.length} day${trip.days.length === 1 ? "" : "s"}`]
+            {[trip.destination, formatRange(trip.start_date, trip.end_date), tn(trip.days.length, "{n} day", "{n} days")]
               .filter(Boolean)
               .join(" · ")}
           </p>
           {trip.role && trip.role !== "owner" && (
             <p className="shared-note small">
-              Shared by {trip.members?.find((m) => m.role === "owner")?.email.split("@")[0] ?? "someone"} ·{" "}
-              {readOnly ? "you can view" : "you can edit"}
+              {t("Shared by {name}", { name: trip.members?.find((m) => m.role === "owner")?.email.split("@")[0] ?? t("someone") })}{" "}
+              · {readOnly ? t("you can view") : t("you can edit")}
             </p>
           )}
         </div>
         <div className="panel-actions">
           <button aria-pressed={panel === "share"} onClick={() => togglePanel("share")}>
-            Share
+            {t("Share")}
           </button>
           {!readOnly && (
             <button aria-pressed={panel === "edit"} onClick={() => togglePanel("edit")}>
-              {panel === "edit" ? "Close" : "Edit"}
+              {panel === "edit" ? t("Close") : t("Edit")}
             </button>
           )}
-          <button className="icon-btn close-btn" aria-label="Close trip panel" onClick={() => setOpen(false)}>
+          <button className="icon-btn close-btn" aria-label={t("Close trip panel")} onClick={() => setOpen(false)}>
             ✕
           </button>
         </div>
@@ -524,7 +527,7 @@ function Drawer({ trip, tab, setTab, badDays, open, setOpen, readOnly, children 
             />
             {trip.role === "owner" && (
               <button className="danger link" onClick={deleteTrip}>
-                Delete trip
+                {t("Delete trip")}
               </button>
             )}
           </div>
@@ -542,9 +545,9 @@ function Drawer({ trip, tab, setTab, badDays, open, setOpen, readOnly, children 
                   setOpen(true);
                 }}
               >
-                {label}
+                {t(label)}
                 {id === "weather" && badDays > 0 && (
-                  <span className="tab-badge" title={`${badDays} day(s) with a weather warning`}>
+                  <span className="tab-badge" title={tn(badDays, "{n} day with a weather warning", "{n} days with a weather warning")}>
                     {badDays}
                   </span>
                 )}
@@ -563,7 +566,7 @@ function Drawer({ trip, tab, setTab, badDays, open, setOpen, readOnly, children 
 
       {/* App-wide settings: all trips, names language, theme, account. */}
       <details className="drawer-footer">
-        <summary>☰ Menu &amp; settings</summary>
+        <summary>{t("☰ Menu & settings")}</summary>
         <AppMenu />
       </details>
     </aside>

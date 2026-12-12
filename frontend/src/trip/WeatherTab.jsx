@@ -1,6 +1,7 @@
 import { formatDay } from "../dates.js";
 import { useTripView } from "./context.js";
 import { describe } from "./weather.js";
+import { t, tn } from "../i18n.js";
 
 // The forecast for each day of the trip, with warnings. Open-Meteo forecasts
 // reach 16 days ahead; days further out say when their forecast will appear.
@@ -8,7 +9,7 @@ export default function WeatherTab({ trip }) {
   const { weatherFor } = useTripView();
   const days = trip.days;
 
-  if (days.length === 0) return <p className="tab-body muted">Add days to see their weather.</p>;
+  if (days.length === 0) return <p className="tab-body muted">{t("Add days to see their weather.")}</p>;
 
   return (
     <div className="tab-body">
@@ -24,14 +25,14 @@ export default function WeatherTab({ trip }) {
               </span>
               <div className="stop-body">
                 <strong>
-                  Day {i + 1}
+                  {t("Day")}{" "}{i + 1}
                   {day.date && <span className="muted"> · {formatDay(day.date)}</span>}
                 </strong>
                 {f ? (
                   <p className="small">
-                    {d.text} · {Math.round(f.temperature_2m_min)}°–{Math.round(f.temperature_2m_max)}° · rain{" "}
-                    {f.precipitation_probability_max ?? 0}%
-                    {f.wind_speed_10m_max >= 30 && ` · wind ${Math.round(f.wind_speed_10m_max)} km/h`}
+                    {d.text} · {Math.round(f.temperature_2m_min)}°–{Math.round(f.temperature_2m_max)}° ·{" "}
+                    {t("rain {n}%", { n: f.precipitation_probability_max ?? 0 })}
+                    {f.wind_speed_10m_max >= 30 && ` · ${t("wind {n} km/h", { n: Math.round(f.wind_speed_10m_max) })}`}
                   </p>
                 ) : (
                   <p className="muted small">{forecastNote(day, w)}</p>
@@ -43,7 +44,7 @@ export default function WeatherTab({ trip }) {
                   </p>
                 ))}
                 {w?.outdoor.length > 0 && (
-                  <p className="small">Outdoor stops that day: {w.outdoor.map((s) => s.name).join(", ")}. Consider swapping days.</p>
+                  <p className="small">{t("Outdoor stops that day: {names}. Consider swapping days.", { names: w.outdoor.map((s) => s.name).join(", ") })}</p>
                 )}
               </div>
             </li>
@@ -51,9 +52,9 @@ export default function WeatherTab({ trip }) {
         })}
       </ul>
       <p className="attribution">
-        Forecast:{" "}
+        {t("Forecast:")}{" "}
         <a href="https://open-meteo.com" target="_blank" rel="noreferrer">
-          Open-Meteo
+          {t("Open-Meteo")}
         </a>
       </p>
     </div>
@@ -61,10 +62,10 @@ export default function WeatherTab({ trip }) {
 }
 
 function forecastNote(day, w) {
-  if (!day.date) return "Give this day a date to see its forecast.";
-  if (w === null) return "No location yet: add a stop or the trip's destination.";
+  if (!day.date) return t("Give this day a date to see its forecast.");
+  if (w === null) return t("No location yet: add a stop or the trip's destination.");
   const daysAway = Math.round((new Date(day.date) - new Date()) / 86400000);
-  if (daysAway > 15) return `Forecast appears about 16 days before (in ${daysAway - 15} days).`;
-  if (daysAway < 0) return "This day has passed.";
-  return "Forecast not loaded yet.";
+  if (daysAway > 15) return tn(daysAway - 15, "Forecast appears about 16 days before (in {n} day).", "Forecast appears about 16 days before (in {n} days).");
+  if (daysAway < 0) return t("This day has passed.");
+  return t("Forecast not loaded yet.");
 }

@@ -9,6 +9,7 @@ import { useAiFollow } from "../ai/session.js";
 import { useTripView } from "../trip/context.js";
 import BaseMap from "./BaseMap.jsx";
 import { aiCursor, ghostPin, pin } from "./map.js";
+import { t } from "../i18n.js";
 
 // The part of the map you can actually see, as Leaflet fit padding: the
 // search bar covers the top; the drawer covers one side and the AI panel the
@@ -268,7 +269,7 @@ export default function TripMap({ days, trip }) {
             zIndexOffset={800}
           >
             <Tooltip direction="top" offset={[0, -14]}>
-              Stay: {stay.name}
+              {t("Stay: {name}", { name: stay.name })}
             </Tooltip>
           </Marker>
         ))}
@@ -284,7 +285,7 @@ export default function TripMap({ days, trip }) {
             eventHandlers={{ click: () => focus(idea.id) }}
           >
             <Tooltip direction="top" offset={[0, -14]}>
-              Idea: {idea.name}
+              {t("Idea: {name}", { name: idea.name })}
             </Tooltip>
           </Marker>
         ))}

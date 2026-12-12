@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../api.js";
 import { ErrorMessage } from "../components/common.jsx";
 import { useStore } from "../store/hooks.js";
 import { refreshList, refreshTrip } from "../store/store.js";
 import { aiActivity, aiProgress, changedTrip, chatItems, parseAnswer, plannedLastTurn } from "./chat.js";
+import { t, tk, tn } from "../i18n.js";
 import {
   setAiFollow,
   storedModel,
@@ -29,16 +30,17 @@ import {
 
 const POLL_MS = 1500;
 
+// Translated when shown (t), so a click puts them in the user's language.
 const NEW_TRIP_EXAMPLES = [
-  "A long weekend in Lisbon in May: food, viewpoints, easy pace",
-  "5 days in Kyoto in April with temples, gardens and good ramen",
+  tk("A long weekend in Lisbon in May: food, viewpoints, easy pace"),
+  tk("5 days in Kyoto in April with temples, gardens and good ramen"),
 ];
 const NO_DAYS = []; // a stable empty list
 
 const TRIP_EXAMPLES = [
-  "Plan the empty days with a relaxed pace",
-  "Add a good lunch spot near each day's stops",
-  "Check the weather and move outdoor stops off rainy days",
+  tk("Plan the empty days with a relaxed pace"),
+  tk("Add a good lunch spot near each day's stops"),
+  tk("Check the weather and move outdoor stops off rainy days"),
 ];
 
 // onPlanned: called when a request that added days, stops or stays finishes
@@ -83,7 +85,6 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
     filledRef.current = filled;
   }, [filled]);
   const [filledAtStart, setFilledAtStart] = useState(null);
-  const [now, setNow] = useState(() => Date.now());
 
   // Fetch the session's new steps (all of them when `reset`).
   const load = useCallback(async (id, reset = false) => {
@@ -94,7 +95,8 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
       const { steps: fresh, ...rest } = data;
       if (reset) lastSeq.current = 0;
       for (const s of fresh) lastSeq.current = Math.max(lastSeq.current, s.seq);
-      setSteps((prev) => (reset ? fresh : [...prev, ...fresh]));
+      // Nothing new (most polls): keep the same list, so nothing re-renders.
+      if (reset || fresh.length) setSteps((prev) => (reset ? fresh : [...prev, ...fresh]));
       setSession(rest);
       // First sight of a running turn: remember where the trip stood.
       setFilledAtStart((was) => (rest.status === "running" ? (was ?? filledRef.current) : null));
@@ -129,14 +131,6 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
     wasRunning.current = running;
   }, [running, steps, onPlanned]);
 
-  // The clock under the chat ticks while it works.
-  useEffect(() => {
-    if (!running) return;
-    const tick = () => setNow(Date.now());
-    tick();
-    const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
-  }, [running]);
 
   // Keep the newest message in view.
   useEffect(() => {
@@ -228,7 +222,7 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
 
   const undo = () => {
     const n = session.undoable;
-    if (!window.confirm(`Undo the ${n} change${n === 1 ? "" : "s"} the AI made in this chat?`)) return;
+    if (!window.confirm(tn(n, "Undo the {n} change the AI made in this chat?", "Undo the {n} changes the AI made in this chat?"))) return;
     act(async () => {
       await api(`/ai/sessions/${session.id}/undo`, { method: "POST" });
       await load(session.id);
@@ -250,14 +244,12 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
     if (message && !running && !sending) send(message);
   }
 
-  const items = chatItems(steps);
+  // Only when the steps change (a long chat has hundreds of them).
+  const items = useMemo(() => chatItems(steps), [steps]);
   const examples = tripId ? TRIP_EXAMPLES : NEW_TRIP_EXAMPLES;
-  const title = tripId ? "Ask AI" : "Plan a trip with AI";
+  const title = tripId ? t("Ask AI") : t("Plan a trip with AI");
   const busy = running || sending;
   const asked = steps.findLast((s) => s.role === "user")?.created_at;
-  const progress = running
-    ? aiProgress({ startedAt: asked ? Date.parse(asked) : null, now, total: tripDays.length, filled, filledAtStart })
-    : null;
   // A list to pick from only where there's a choice (Ollama with several models).
   const canPick = modelNames.length > 1 && modelNames.includes(model);
 
@@ -268,19 +260,19 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
         {session && !canPick && <span className="muted small ai-model">{session.model}</span>}
         <span className="ai-chat-actions">
           {tripId && (
-            <label className="ai-follow" title="Move the map to what the AI is working on">
+            <label className="ai-follow" title={t("Move the map to what the AI is working on")}>
               <input type="checkbox" checked={follow} onChange={(e) => setAiFollow(e.target.checked)} />
-              Follow on map
+              {t("Follow on map")}
             </label>
           )}
           {session && !busy && (
             <button className="link" onClick={newChat}>
-              New chat
+              {t("New chat")}
             </button>
           )}
           {onClose && (
             <button className="link" onClick={onClose}>
-              Close
+              {t("Close")}
             </button>
           )}
         </span>
@@ -288,7 +280,7 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
 
       {notes && (
         <details className="ai-notes">
-          <summary>What the AI keeps in mind</summary>
+          <summary>{t("What the AI keeps in mind")}</summary>
           <div className="ai-notes-body">
             <Answer text={notes} />
           </div>
@@ -300,13 +292,13 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
           <div className="ai-intro">
             <p className="muted">
               {tripId
-                ? "Ask for changes to this trip. The AI edits it directly while you watch, asks before deleting anything you added, and everything it does can be undone."
-                : "Describe the trip you have in mind. The AI creates it and fills in the days while you watch; you can change or undo anything afterwards."}
+                ? t("Ask for changes to this trip. The AI edits it directly while you watch, asks before deleting anything you added, and everything it does can be undone.")
+                : t("Describe the trip you have in mind. The AI creates it and fills in the days while you watch; you can change or undo anything afterwards.")}
             </p>
             <div className="ai-examples">
               {examples.map((example) => (
-                <button key={example} type="button" className="ai-example" onClick={() => setText(example)}>
-                  {example}
+                <button key={example} type="button" className="ai-example" onClick={() => setText(t(example))}>
+                  {t(example)}
                 </button>
               ))}
             </div>
@@ -319,37 +311,34 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
           <div className="ai-working">
             <p role="status">
               {/* waiting: the server is busy with other people's chats (AI_MAX_JOBS at once). */}
-              {session?.waiting ? "Waiting for another chat to finish" : "Working"}
+              {session?.waiting ? t("Waiting for another chat to finish") : t("Working")}
               <span className="ai-dots" aria-hidden="true" />
             </p>
-            {/* Outside the status line: a clock read out every second would be noise. */}
-            <p className="ai-progress-text">
-              {[progress.elapsed, progress.days && `${progress.days.done} of ${progress.days.total} days have stops`, progress.left]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-            {progress.days && (
-              <progress className="ai-progress" value={progress.days.done} max={progress.days.total} aria-label="Days with stops" />
-            )}
+            <Progress
+              startedAt={asked ? Date.parse(asked) : null}
+              total={tripDays.length}
+              filled={filled}
+              filledAtStart={filledAtStart}
+            />
           </div>
         )}
         {session?.status === "confirm" && (
           <div className="ai-confirm" role="alert">
             <p>{session.question}</p>
             <button className="primary" disabled={sending} onClick={() => confirm(true)}>
-              Yes
+              {t("Yes")}
             </button>
             <button disabled={sending} onClick={() => confirm(false)}>
-              No
+              {t("No")}
             </button>
           </div>
         )}
         {session?.status === "failed" && session.error && <p className="error">{session.error}</p>}
         {onShowPlan && !running && session?.status !== "confirm" && plannedLastTurn(steps) && (
           <p className="ai-plan-hint">
-            The full plan is in your itinerary (☰ at the top).{" "}
+            {t("The full plan is in your itinerary (☰ at the top).")}{" "}
             <button type="button" className="link" onClick={onShowPlan}>
-              Show the itinerary
+              {t("Show the itinerary")}
             </button>
           </p>
         )}
@@ -361,9 +350,13 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
           value={text}
           maxLength={4000}
           placeholder={
-            tripId ? "What should change?" : session ? "Ask for changes, or say what's next…" : "Where to, when, and what do you like?"
+            tripId
+              ? t("What should change?")
+              : session
+                ? t("Ask for changes, or say what's next…")
+                : t("Where to, when, and what do you like?")
           }
-          aria-label="Message to the AI"
+          aria-label={t("Message to the AI")}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) submit(e);
@@ -375,8 +368,8 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
               className="ai-model-pick"
               value={model}
               disabled={busy || session?.status === "confirm"}
-              aria-label="AI model"
-              title="The AI model for this chat"
+              aria-label={t("AI model")}
+              title={t("The AI model for this chat")}
               onChange={(e) => pickModel(e.target.value)}
             >
               {offered.models.map((m) => (
@@ -389,7 +382,7 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
           {canThink && (
             <label
               className="ai-follow ai-think"
-              title="The model reasons before each step: better plans, but slower. Off is much quicker."
+              title={t("The model reasons before each step: better plans, but slower. Off is much quicker.")}
             >
               <input
                 type="checkbox"
@@ -397,21 +390,21 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
                 disabled={busy || session?.status === "confirm"}
                 onChange={(e) => pickThink(e.target.checked)}
               />
-              Think
+              {t("Think")}
             </label>
           )}
           {session?.undoable > 0 && !busy && (
             <button type="button" className="link" onClick={undo}>
-              Undo AI changes
+              {t("Undo AI changes")}
             </button>
           )}
           {running ? (
             <button type="button" onClick={cancel} disabled={session.cancel_requested}>
-              Stop
+              {t("Stop")}
             </button>
           ) : (
             <button type="submit" className="primary" disabled={!text.trim() || busy}>
-              Send
+              {t("Send")}
             </button>
           )}
         </div>
@@ -421,7 +414,37 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
   );
 }
 
-function ChatItem({ item }) {
+// Time, days filled and a guess at the rest (chat.js aiProgress). Its own
+// component with its own clock: ticking every second re-draws just this line,
+// not the whole chat.
+function Progress({ startedAt, total, filled, filledAtStart }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const progress = aiProgress({ startedAt, now, total, filled, filledAtStart });
+  return (
+    <>
+      {/* Outside the status line: a clock read out every second would be noise. */}
+      <p className="ai-progress-text">
+        {[
+          progress.elapsed,
+          progress.days && t("{n} of {total} days have stops", { n: progress.days.done, total: progress.days.total }),
+          progress.left,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      {progress.days && (
+        <progress className="ai-progress" value={progress.days.done} max={progress.days.total} aria-label={t("Days with stops")} />
+      )}
+    </>
+  );
+}
+
+// memo: an item's answer is parsed once, not again on every poll.
+const ChatItem = memo(function ChatItem({ item }) {
   switch (item.kind) {
     case "user":
       return <div className="ai-msg ai-user">{item.text}</div>;
@@ -440,7 +463,7 @@ function ChatItem({ item }) {
     default:
       return <p className="ai-notice">{item.text}</p>;
   }
-}
+});
 
 // The model's answer as plain React elements (see parseAnswer: no HTML).
 function Answer({ text }) {

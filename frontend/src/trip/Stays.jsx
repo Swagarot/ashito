@@ -4,6 +4,7 @@ import PlaceSearch from "../components/PlaceSearch.jsx";
 import { formatDay } from "../dates.js";
 import { op } from "../store/ops.js";
 import { dispatch } from "../store/store.js";
+import { t, tn } from "../i18n.js";
 
 // Where you're staying (hotel, apartment, a friend's place) and on which
 // dates. With "Start & end each day here" on, every day in that range begins
@@ -25,20 +26,20 @@ export default function Stays({ trip, near }) {
   }
 
   return (
-    <section className="stays" aria-label="Where you're staying">
+    <section className="stays" aria-label={t("Where you're staying")}>
       <div className="stays-head">
-        <strong>🛏️ Where you're staying</strong>
+        <strong>{t("🛏️ Where you're staying")}</strong>
         {!adding && (
           <button className="link small" onClick={() => setAdding(true)}>
-            + Add a stay
+            {t("+ Add a stay")}
           </button>
         )}
       </div>
       {adding && (
-        <PlaceSearch near={near} onAdd={add} onCancel={() => setAdding(false)} addLabel="Add this stay" />
+        <PlaceSearch near={near} onAdd={add} onCancel={() => setAdding(false)} addLabel={t("Add this stay")} />
       )}
       {stays.length === 0 && !adding && (
-        <p className="muted small">Add your hotel and each day can start and end there automatically.</p>
+        <p className="muted small">{t("Add your hotel and each day can start and end there automatically.")}</p>
       )}
       <ul className="stay-list">
         {stays.map((stay) => (
@@ -64,39 +65,39 @@ function Stay({ stay, tripId }) {
         <div className="stop-body">
           <span className="stop-name">{stay.name}</span>
           {stay.ai_session_id && (
-            <span className="ai-badge" title="Added by the AI: swap in your real place to stay">
-              AI
+            <span className="ai-badge" title={t("Added by the AI: swap in your real place to stay")}>
+              {t("AI")}
             </span>
           )}
           <p className="muted small">
             {stay.check_in && stay.check_out
-              ? `${formatDay(stay.check_in)} → ${formatDay(stay.check_out)} · ${nights} night${nights === 1 ? "" : "s"}`
-              : "Set the dates below"}
+              ? `${formatDay(stay.check_in)} → ${formatDay(stay.check_out)} · ${tn(nights, "{n} night", "{n} nights")}`
+              : t("Set the dates below")}
           </p>
         </div>
         <button
-          aria-label={`Remove ${stay.name}`}
+          aria-label={t("Remove {name}", { name: stay.name })}
           className="danger icon-only"
-          onClick={() => window.confirm(`Remove "${stay.name}"?`) && dispatch(op.deleteItem("lodgings", tripId, stay.id))}
+          onClick={() => window.confirm(t("Remove “{name}”?", { name: stay.name })) && dispatch(op.deleteItem("lodgings", tripId, stay.id))}
         >
           <DeleteIcon />
         </button>
       </div>
       <div className="form-row stay-dates">
         <label className="small">
-          Check-in
+          {t("Check-in")}
           <input type="date" value={stay.check_in ?? ""} max={stay.check_out ?? undefined}
             onChange={(e) => update({ check_in: e.target.value || null })} />
         </label>
         <label className="small">
-          Check-out
+          {t("Check-out")}
           <input type="date" value={stay.check_out ?? ""} min={stay.check_in ?? undefined}
             onChange={(e) => update({ check_out: e.target.value || null })} />
         </label>
       </div>
       <label className="visited-toggle small">
         <input type="checkbox" checked={stay.bookends !== false} onChange={(e) => update({ bookends: e.target.checked })} />
-        Start &amp; end each day here
+        {t("Start & end each day here")}
       </label>
     </li>
   );

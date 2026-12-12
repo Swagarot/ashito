@@ -179,6 +179,31 @@ repo's git config); never the personal email.
   Checked in headless Chrome: both tips, drawer opening after a real
   planning run, the PDF with streets under aligned pins. Not checked on a
   phone-sized screen.
+- UI languages (2026-12-12, Roye asked for Hebrew + main languages): the
+  app's texts in en/he/es/fr/de/it/ja/zh/ko, the same list as the map's
+  name language; one setting ("Language", in the menu and on the login
+  page). `src/i18n.js`: `t("English text", {vars})` with English as the key,
+  `tn(n, one, other)`, `tk()` marks texts kept in tables (translated where
+  shown); `src/locales/<lang>.json`, only the chosen one downloaded (before
+  the first paint); `<html lang dir>` set, Hebrew is right to left (Leaflet
+  kept left to right inside the map). A language change re-mounts the app
+  (`key` in App.jsx). Dates and money use the language. `npm run
+  i18n:check` lists texts a language file lacks (exit 1); i18n.test.js
+  checks placeholders. Translations are mine (Claude), not reviewed yet,
+  Hebrew included. Still English: texts made by the server (API errors, the AI's
+  activity lines like "Added the stay…", "Checked the plan…").
+  Found while testing Hebrew: since the 0.0.1 CSP, MapLibre's right-to-left
+  plugin failed (its worker runs the plugin with eval()), so Hebrew/Arabic
+  map labels were drawn reversed. Fix: `WORKER_CSP` ('unsafe-eval'
+  'wasm-unsafe-eval') only for `/assets/maplibre-gl-worker-*.js`; pages keep
+  `script-src 'self'`.
+  Same pass: react-router 8.4.0 -> 8.5.4 (advisories are SSR-only, not
+  used here; production deps audit clean; dev-only glob/minimatch left,
+  need breaking upgrades); transit rides wait at most `QUEUE_WAIT` 15 s for
+  the app-wide lock and a day stops after `DAY_BUDGET` 30 s (rest
+  incomplete), so slow Transitous can't hold all request threads; the AI
+  chat's clock is its own component and polls with nothing new keep the
+  same step list (no re-render / re-parse every second).
 - Backups: the `backup` service (`ashito-backup`, built from
   postgres:18.6-alpine so pg_dump matches; `docker/db-backup.sh`) dumps the DB daily at `BACKUP_TIME`, keeps
   `BACKUP_KEEP`, into `DATA_LOCATION/backups/ashito-db-*.dump`, and makes

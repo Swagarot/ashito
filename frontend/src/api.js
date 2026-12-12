@@ -3,6 +3,7 @@
 // from: the Ingress (k3s/EKS), the compose gateway, or Vite's dev proxy
 // (vite.config.js) all strip /api and forward the rest to Flask. Same origin
 // means no CORS anywhere.
+import { t } from "./i18n.js";
 
 const TOKEN_KEY = "ashito.token";
 
@@ -54,7 +55,7 @@ export async function api(path, { method = "GET", body } = {}) {
     });
   } catch {
     // fetch only throws when there was no response at all.
-    throw new ApiError(0, "Can't reach the server. Check your connection.");
+    throw new ApiError(0, t("Can't reach the server. Check your connection."));
   }
 
   if (res.status === 204) return null; // e.g. DELETE: success, no body
@@ -65,7 +66,7 @@ export async function api(path, { method = "GET", body } = {}) {
       setToken(null);
       window.dispatchEvent(new Event(LOGGED_OUT_EVENT));
     }
-    throw new ApiError(res.status, data?.error ?? `Request failed (${res.status})`);
+    throw new ApiError(res.status, data?.error ?? t("Request failed ({status})", { status: res.status }));
   }
   return data;
 }

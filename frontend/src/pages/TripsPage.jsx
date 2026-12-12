@@ -6,6 +6,7 @@ import { formatRange } from "../dates.js";
 import { useStore, useTripList } from "../store/hooks.js";
 import { op } from "../store/ops.js";
 import { dispatch, refreshList } from "../store/store.js";
+import { t, tn } from "../i18n.js";
 
 // Leaflet only loads once a card actually has something to show on a map.
 const MiniMap = lazy(() => import("../components/MiniMap.jsx"));
@@ -36,16 +37,16 @@ export default function TripsPage() {
   return (
     <main className="page wide">
       <div className="page-head">
-        <h1>Your trips</h1>
+        <h1>{t("Your trips")}</h1>
         <div className="page-head-actions">
           {canChat && !chatting && (
             <button className="ai-button" onClick={() => setChatting(true)}>
-              Plan with AI
+              {t("Plan with AI")}
             </button>
           )}
           {!creating && (
             <button className="primary" onClick={() => setCreating(true)}>
-              New trip
+              {t("New trip")}
             </button>
           )}
         </div>
@@ -59,27 +60,27 @@ export default function TripsPage() {
 
       {creating && (
         <div className="card">
-          <h2>New trip</h2>
-          <TripForm submitLabel="Create trip" onSubmit={createTrip} onCancel={() => setCreating(false)} />
+          <h2>{t("New trip")}</h2>
+          <TripForm submitLabel={t("Create trip")} onSubmit={createTrip} onCancel={() => setCreating(false)} />
         </div>
       )}
 
       {trips === null &&
         (online ? (
-          <p className="muted">Loading…</p>
+          <p className="muted">{t("Loading…")}</p>
         ) : (
-          <p className="muted">You're offline, and your trips haven't been downloaded to this device yet.</p>
+          <p className="muted">{t("You're offline, and your trips haven't been downloaded to this device yet.")}</p>
         ))}
 
       {trips?.length === 0 && !creating && !chatting && (
         <div className="empty">
-          <p>No trips yet.</p>
+          <p>{t("No trips yet.")}</p>
           <button className="primary" onClick={() => setCreating(true)}>
-            Plan your first trip
+            {t("Plan your first trip")}
           </button>
           {canChat && (
             <button className="ai-button" onClick={() => setChatting(true)}>
-              Or let AI plan it
+              {t("Or let AI plan it")}
             </button>
           )}
         </div>
@@ -130,11 +131,12 @@ function TripCard({ trip }) {
           {formatRange(trip.start_date, trip.end_date)}
         </span>
         <span className="muted small">
-          {p.days} day{p.days === 1 ? "" : "s"} · {p.places} place{p.places === 1 ? "" : "s"}
+          {tn(p.days, "{n} day", "{n} days")} · {tn(p.places, "{n} place", "{n} places")}
         </span>
         {trip.role && trip.role !== "owner" && (
           <span className="shared-note small">
-            Shared by {trip.owner_email?.split("@")[0] ?? "someone"} · {trip.role === "viewer" ? "view only" : "can edit"}
+            {t("Shared by {name}", { name: trip.owner_email?.split("@")[0] ?? t("someone") })} ·{" "}
+            {trip.role === "viewer" ? t("view only") : t("can edit")}
           </span>
         )}
       </div>

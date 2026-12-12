@@ -1,4 +1,5 @@
 import { distanceKm } from "../geo.js";
+import { t } from "../i18n.js";
 
 // Pure helpers for the AI chat (AiChat.jsx): turning the session's saved
 // steps into what the chat shows, and a tiny Markdown subset for the AI's
@@ -10,11 +11,11 @@ function lookupLabel(call) {
   const a = call.arguments ?? {};
   switch (call.name) {
     case "search_places":
-      return `Searched “${a.query ?? "places"}”`;
+      return t("Searched “{query}”", { query: a.query ?? t("places") });
     case "get_weather":
-      return "Checked the weather";
+      return t("Checked the weather");
     case "get_trip":
-      return "Looked at the trip";
+      return t("Looked at the trip");
     default:
       return null;
   }
@@ -109,29 +110,31 @@ function cursorLabel(call) {
   const a = call.arguments ?? {};
   switch (call.name) {
     case "search_places":
-      return `Searching “${a.query ?? "places"}”`;
+      return t("Searching “{query}”", { query: a.query ?? t("places") });
     case "get_weather":
-      return "Checking the weather";
+      return t("Checking the weather");
     case "get_trip":
-      return "Looking at the trip";
+      return t("Looking at the trip");
     case "add_stop":
-      return a.name ? `Adding ${a.name}` : "Adding a stop";
+      return a.name ? t("Adding {name}", { name: a.name }) : t("Adding a stop");
     case "add_stops":
-      return `Adding ${a.stops?.length ?? "the"} stops to day ${a.day ?? ""}`.trim();
+      return a.stops?.length
+        ? t("Adding {n} stops to day {day}", { n: a.stops.length, day: a.day ?? "" })
+        : t("Adding stops to day {day}", { day: a.day ?? "" });
     case "add_idea":
-      return a.name ? `Saving ${a.name}` : "Saving an idea";
+      return a.name ? t("Saving {name}", { name: a.name }) : t("Saving an idea");
     case "update_stop":
-      return a.name ? `Updating ${a.name}` : "Updating a stop";
+      return a.name ? t("Updating {name}", { name: a.name }) : t("Updating a stop");
     case "create_trip":
-      return "Creating the trip";
+      return t("Creating the trip");
     case "add_stay":
-      return a.name ? `Setting up a stay: ${a.name}` : "Setting up a stay";
+      return a.name ? t("Setting up a stay: {name}", { name: a.name }) : t("Setting up a stay");
     case "update_stay":
-      return "Changing a stay";
+      return t("Changing a stay");
     case "delete_item":
-      return "Removing something";
+      return t("Removing something");
     default:
-      return "Working";
+      return t("Working");
   }
 }
 
@@ -196,7 +199,7 @@ export function aiActivity(steps, running, home = null) {
       }
     }
   }
-  const label = pending ? cursorLabel(pending) : "Thinking";
+  const label = pending ? cursorLabel(pending) : t("Thinking");
   return {
     cursor: where ? { ...where, label } : null,
     ghosts,
@@ -221,10 +224,10 @@ export function aiProgress({ startedAt, now, total = 0, filled = 0, filledAtStar
   const days = { done, total, part: done / total };
   const filledNow = done - filledAtStart;
   let left = null;
-  if (done >= total) left = "finishing up";
+  if (done >= total) left = t("finishing up");
   else if (filledNow >= 1 && seconds >= 10) {
     const minutes = Math.max(1, Math.round(((seconds / filledNow) * (total - done)) / 60));
-    left = `about ${minutes} min left`;
+    left = t("about {n} min left", { n: minutes });
   }
   return { elapsed, days, left };
 }

@@ -16,6 +16,7 @@
 import { clear, createStore, entries, set } from "idb-keyval";
 import { api } from "../api.js";
 import { applyToList, applyToTrip, newId, toRequest } from "./ops.js";
+import { t } from "../i18n.js";
 
 const idb = createStore("ashito", "store");
 
@@ -150,7 +151,7 @@ export async function dispatch(o) {
   // Viewers can only look. The page hides the editing controls; this is the
   // backstop, so a stray edit can't sit in the queue until the server says 403.
   if (state.baseTrips[o.tripId]?.role === "viewer") {
-    setState({ rejected: { message: "You can only view this trip." } });
+    setState({ rejected: { message: t("You can only view this trip.") } });
     return;
   }
   // opId: identifies this queue entry, so exactly it gets removed once sent.

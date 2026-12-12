@@ -7,7 +7,7 @@
 // photo embedded as data, so the file has no links that can break later.
 import { dayColor } from "../colors.js";
 import { formatDay, formatRange } from "../dates.js";
-import { EXPENSE_CATEGORIES, categoryIcon } from "./categories.js";
+import { categoryIcon, categoryLabel } from "./categories.js";
 import { formatMoney, totals } from "./currency.js";
 import { sketchMap } from "./export.js";
 import { MAP_CREDIT } from "./mapCredit.js";
@@ -15,15 +15,11 @@ import { personName } from "./people.js";
 import { coverUrl } from "./photos.js";
 import { balances, settleUp } from "./split.js";
 import { dayEnds } from "./stays.js";
+import { t, tk, tn } from "../i18n.js";
+import { formatDistance, formatDuration } from "../geo.js";
+import { getLanguage } from "../settings.js";
 
-const MODE_TEXT = { walk: "on foot", bike: "by bike", drive: "by car", transit: "by public transport" };
-
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
-function minutes(seconds) {
-  const m = Math.round(seconds / 60);
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
-}
+const MODE_TEXT = { walk: tk("{time} on foot"), bike: tk("{time} by bike"), drive: tk("{time} by car"), transit: tk("{time} by public transport") };
 
 // mapImage: a picture of the real map for the sketch's area (mapImage.js), or
 // null for the plain sketch.
@@ -43,21 +39,21 @@ export default function TripDocument({
   return (
     <article className="trip-doc">
       <header className="doc-head">
-        <p className="doc-kicker">Ashito</p>
+        <p className="doc-kicker">{t("Ashito")}</p>
         <h1>{trip.name}</h1>
         <p className="doc-sub">
-          {[trip.destination, formatRange(trip.start_date, trip.end_date), plural(days.length, "day"), plural(places, "place")]
+          {[trip.destination, formatRange(trip.start_date, trip.end_date), tn(days.length, "{n} day", "{n} days"), tn(places, "{n} place", "{n} places")]
             .filter(Boolean)
             .join(" · ")}
         </p>
         {members.length > 1 && (
-          <p className="doc-sub">With {members.map((m) => m.email.split("@")[0]).join(", ")}</p>
+          <p className="doc-sub">{t("With {names}", { names: members.map((m) => m.email.split("@")[0]).join(", ") })}</p>
         )}
       </header>
 
       {map && (
         <figure className="doc-map">
-          <svg viewBox={`0 0 ${map.width} ${map.height}`} role="img" aria-label="Map of the trip's route">
+          <svg viewBox={`0 0 ${map.width} ${map.height}`} role="img" aria-label={t("Map of the trip's route")}>
             <rect width={map.width} height={map.height} rx="12" className="doc-map-bg" />
             {mapImage && (
               <>
@@ -100,12 +96,12 @@ export default function TripDocument({
           <figcaption>
             {map.stays.length > 0 && (
               <span>
-                <i className="doc-key-stay" /> Where you stay
+                <i className="doc-key-stay" />{" "}{t("Where you stay")}
               </span>
             )}
             {days.map((d, i) => (
               <span key={d.id}>
-                <i style={{ background: dayColor(i) }} /> Day {i + 1}
+                <i style={{ background: dayColor(i) }} />{" "}{t("Day")}{" "}{i + 1}
               </span>
             ))}
             {mapImage && <span className="doc-map-credit">{MAP_CREDIT}</span>}
@@ -115,7 +111,7 @@ export default function TripDocument({
 
       {lodgings.length > 0 && (
         <section>
-          <h2>Where you're staying</h2>
+          <h2>{t("Where you're staying")}</h2>
           <ul className="doc-list">
             {lodgings.map((s) => (
               <li key={s.id}>
@@ -140,19 +136,19 @@ export default function TripDocument({
               <span className="doc-badge" style={{ background: dayColor(i) }}>
                 {i + 1}
               </span>
-              Day {i + 1}
+              {t("Day")}{" "}{i + 1}
               {day.date && <span className="doc-muted"> · {formatDay(day.date)}</span>}
             </h2>
             {day.title && <p className="doc-title">{day.title}</p>}
             {route && (
               <p className="doc-muted">
-                {minutes(route.duration_s)} {MODE_TEXT[day.travel_mode ?? "walk"]}
-                {route.distance_m > 0 && ` · ${(route.distance_m / 1000).toFixed(1)} km`}
+                {t(MODE_TEXT[day.travel_mode ?? "walk"] ?? MODE_TEXT.walk, { time: formatDuration(route.duration_s) })}
+                {route.distance_m > 0 && ` · ${formatDistance(route.distance_m / 1000)}`}
               </p>
             )}
             {day.notes && <p className="doc-notes">{day.notes}</p>}
             <ol className="doc-stops">
-              {ends.start && <li className="doc-stay">Start at {ends.start.name}</li>}
+              {ends.start && <li className="doc-stay">{t("Start at")}{" "}{ends.start.name}</li>}
               {day.stops.map((stop) => {
                 const photo = img(coverUrl(stop));
                 const own = (stop.photos ?? []).slice(0, 4);
@@ -167,13 +163,13 @@ export default function TripDocument({
                       <p className="doc-stop-name">
                         {stop.time && <span className="doc-time">{stop.time}</span>}
                         {stop.name}
-                        {stop.visited && <span className="doc-visited"> ✓ visited</span>}
+                        {stop.visited && <span className="doc-visited">{" "}{t("✓ visited")}</span>}
                         {stop.rating && <span className="doc-stars"> {"★".repeat(stop.rating)}</span>}
                       </p>
                       <p className="doc-muted">
                         {[stop.category, stop.address].filter(Boolean).join(" · ")}
                       </p>
-                      {stop.opening_hours && <p className="doc-muted">Hours: {stop.opening_hours}</p>}
+                      {stop.opening_hours && <p className="doc-muted">{t("Hours:")}{" "}{stop.opening_hours}</p>}
                       {stop.notes && <p className="doc-notes">{stop.notes}</p>}
                       {own.length > 1 && (
                         <div className="doc-photos">
@@ -186,16 +182,16 @@ export default function TripDocument({
                   </li>
                 );
               })}
-              {ends.end && <li className="doc-stay">End at {ends.end.name}</li>}
+              {ends.end && <li className="doc-stay">{t("End at")}{" "}{ends.end.name}</li>}
             </ol>
-            {day.stops.length === 0 && <p className="doc-muted">Nothing planned yet.</p>}
+            {day.stops.length === 0 && <p className="doc-muted">{t("Nothing planned yet.")}</p>}
           </section>
         );
       })}
 
       {trip.ideas?.length > 0 && (
         <section>
-          <h2>Ideas</h2>
+          <h2>{t("Ideas")}</h2>
           <ul className="doc-list">
             {trip.ideas.map((idea) => (
               <li key={idea.id}>
@@ -211,15 +207,15 @@ export default function TripDocument({
 
       {expenses.length > 0 && (
         <section>
-          <h2>Expenses</h2>
+          <h2>{t("Expenses")}</h2>
           <p>
-            <strong>{formatMoney(sum.total, home)}</strong> in total
-            {sum.unconverted.length > 0 && <span className="doc-muted"> (+{sum.unconverted.length} without an exchange rate)</span>}
+            <strong>{formatMoney(sum.total, home)}</strong>{" "}{t("in total")}
+            {sum.unconverted.length > 0 && <span className="doc-muted"> ({t("+{n} without an exchange rate", { n: sum.unconverted.length })})</span>}
           </p>
           <ul className="doc-list doc-columns">
             {Object.entries(sum.byCategory).map(([cat, value]) => (
               <li key={cat}>
-                {EXPENSE_CATEGORIES[cat] ?? cat}: {formatMoney(value, home)}
+                {categoryLabel(cat)}: {formatMoney(value, home)}
               </li>
             ))}
           </ul>
@@ -229,7 +225,7 @@ export default function TripDocument({
 
       {trip.checklist?.length > 0 && (
         <section>
-          <h2>Checklist</h2>
+          <h2>{t("Checklist")}</h2>
           <ul className="doc-list doc-columns">
             {trip.checklist.map((c) => (
               <li key={c.id}>
@@ -242,23 +238,23 @@ export default function TripDocument({
 
       {trip.notes && (
         <section>
-          <h2>Notes</h2>
+          <h2>{t("Notes")}</h2>
           <p className="doc-notes">{trip.notes}</p>
         </section>
       )}
 
-      <footer className="doc-foot">Exported from Ashito on {exportedAt.toLocaleDateString()}.</footer>
+      <footer className="doc-foot">{t("Exported from Ashito on {date}.", { date: exportedAt.toLocaleDateString(getLanguage()) })}</footer>
     </article>
   );
 }
 
 function DocBalances({ expenses, members, rates, home, meId }) {
   const payments = settleUp(balances(expenses, members, rates).net);
-  if (payments.length === 0) return <p className="doc-muted">Everyone is settled up.</p>;
+  if (payments.length === 0) return <p className="doc-muted">{t("Everyone is settled up.")}</p>;
   const name = (id) => personName(members, id, meId);
   return (
     <>
-      <h3>To settle up</h3>
+      <h3>{t("To settle up")}</h3>
       <ul className="doc-list">
         {payments.map((p, i) => (
           <li key={i}>

@@ -3,12 +3,13 @@ import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../api.js";
 import { ErrorMessage } from "../components/common.jsx";
 import { refreshList } from "../store/store.js";
+import { t, tk } from "../i18n.js";
 
 // /join/<token>: the page an invite link opens. Shows what you're being invited
 // to, and joins only when you press the button (so a link preview or a stray
 // click can't add you to someone's trip). Not logged in? RequireLogin sends you
 // to the login page first and back here afterwards.
-const ROLE_TEXT = { editor: "plan and edit", viewer: "view" };
+const ROLE_TEXT = { editor: tk("plan and edit"), viewer: tk("view") }; // translated when shown
 
 export default function JoinPage() {
   const { token } = useParams();
@@ -42,36 +43,39 @@ export default function JoinPage() {
   return (
     <main className="page">
       <div className="card join-card">
-        {invite === undefined && <p className="muted">Loading invite…</p>}
+        {invite === undefined && <p className="muted">{t("Loading invite…")}</p>}
         {invite && (
           <>
-            <p className="muted small">Trip invite</p>
+            <p className="muted small">{t("Trip invite")}</p>
             <h1>{invite.trip_name}</h1>
             {invite.destination && <p className="muted">{invite.destination}</p>}
             {invite.your_role ? (
               <>
-                <p>You're already on this trip.</p>
+                <p>{t("You're already on this trip.")}</p>
                 <Link className="button primary" to={`/trips/${invite.trip_id}`}>
-                  Open it
+                  {t("Open it")}
                 </Link>
               </>
             ) : (
               <>
                 <p>
-                  <strong>{invite.owner_email}</strong> invited you to {ROLE_TEXT[invite.role]} this trip with them.
+                  {t("{email} invited you to {what} this trip with them.", {
+                    email: invite.owner_email,
+                    what: t(ROLE_TEXT[invite.role]),
+                  })}
                 </p>
                 <div className="form-actions">
                   <button className="primary" disabled={busy} onClick={join}>
-                    {busy ? "Joining…" : "Join trip"}
+                    {busy ? t("Joining…") : t("Join trip")}
                   </button>
-                  <Link to="/">Not now</Link>
+                  <Link to="/">{t("Not now")}</Link>
                 </div>
               </>
             )}
           </>
         )}
         <ErrorMessage error={error} />
-        {invite === null && <Link to="/">Back to your trips</Link>}
+        {invite === null && <Link to="/">{t("Back to your trips")}</Link>}
       </div>
     </main>
   );

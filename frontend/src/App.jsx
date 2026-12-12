@@ -4,6 +4,8 @@ import { useAuth } from "./auth/context.js";
 import AppMenu from "./components/AppMenu.jsx";
 import { SyncBar, UpdateBanner } from "./components/common.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
+import { useUiLanguage } from "./i18n.js";
+import { t } from "./i18n.js";
 // Each page is its own JS file, downloaded when it's first opened: the login
 // screen no longer downloads the trip page (drag-and-drop, tabs, map glue).
 // The service worker still precaches all of them, so they work offline.
@@ -20,7 +22,7 @@ const PrintPage = lazy(() => import("./pages/PrintPage.jsx"));
 function RequireLogin({ children }) {
   const { user } = useAuth();
   const location = useLocation();
-  if (user === undefined) return <p className="muted center">Loading…</p>;
+  if (user === undefined) return <p className="muted center">{t("Loading…")}</p>;
   if (user === null) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return children;
 }
@@ -35,10 +37,10 @@ function Header() {
   return (
     <header className="app-header">
       <Link to="/" className="brand">
-        <span aria-hidden="true">✈</span> Ashito
+        <span aria-hidden="true">✈</span>{" "}{t("Ashito")}
       </Link>
       <div className="header-menu">
-        <button className="icon-btn" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+        <button className="icon-btn" aria-label={t("Menu")} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
           ☰
         </button>
         {menu && (
@@ -70,17 +72,20 @@ function useTopHeight() {
 
 export default function App() {
   const topRef = useTopHeight();
+  // A new language: draw everything again in it (key). Open chats and the
+  // trip come back from their stores, so nothing is lost.
+  const lang = useUiLanguage();
   // The URL decides which page shows. nginx's try_files (and, offline, the
   // service worker) send every unknown path to index.html, so reloading
   // /trips/<id> still lands here.
   return (
-    <div className="app">
+    <div className="app" key={lang}>
       <div className="top" ref={topRef}>
         <Header />
         <SyncBar />
         <UpdateBanner />
       </div>
-      <Suspense fallback={<p className="muted center">Loading…</p>}>
+      <Suspense fallback={<p className="muted center">{t("Loading…")}</p>}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/reset/:token" element={<ResetPage />} />

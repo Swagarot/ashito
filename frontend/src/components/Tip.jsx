@@ -1,4 +1,5 @@
 import { dismissTip, useTips } from "../settings.js";
+import { t } from "../i18n.js";
 
 // A small note pointing at something (see settings.js, Tips). `id` names it
 // for "Got it"; `when` = whether it applies right now. Only the first of a
@@ -6,13 +7,13 @@ import { dismissTip, useTips } from "../settings.js";
 export default function Tip({ id, order = [id], when = true, className = "", children }) {
   const { on, seen } = useTips();
   if (!on || !when || seen.includes(id)) return null;
-  const first = order.find((t) => !seen.includes(t));
+  const first = order.find((tip) => !seen.includes(tip));
   if (first !== id) return null;
   return (
     <div className={`tip ${className}`} role="note">
       <p>{children}</p>
       <button type="button" className="link" onClick={() => dismissTip(id)}>
-        Got it
+        {t("Got it")}
       </button>
     </div>
   );

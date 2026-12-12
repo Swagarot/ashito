@@ -17,6 +17,7 @@ name and are cached forever; everything else (index.html, sw.js, the
 manifest) must be revalidated on every visit, or users could get stuck on an
 old version of the app.
 """
+import re
 from pathlib import Path
 
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
@@ -84,6 +85,14 @@ CSP = "; ".join([
     "frame-ancestors 'none'",  # no framing by other sites (clickjacking)
 ])
 
+# The map's worker (MapLibre's background thread; it has no page, cookies or
+# storage) loads the right-to-left text plugin by fetching it from us and
+# running it with eval(), and the plugin compiles WebAssembly. Without this
+# the plugin fails and Hebrew and Arabic map labels are drawn letter-reversed.
+# Allowed for that one file only; every page keeps the policy above.
+WORKER_CSP = CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'")
+MAP_WORKER = re.compile(r"^/assets/maplibre-gl-worker-[\w-]+\.js$")
+
 SECURITY_HEADERS = [
     ("Content-Security-Policy", CSP),
     ("X-Content-Type-Options", "nosniff"),  # a file is what its type says, never "sniffed" into HTML
@@ -95,9 +104,13 @@ SECURITY_HEADERS = [
 
 def with_security_headers(app):
     def wrapped(environ, start_response):
+        extra = SECURITY_HEADERS
+        if MAP_WORKER.match(environ.get("PATH_INFO", "")):
+            extra = [(n, WORKER_CSP if n == "Content-Security-Policy" else v) for n, v in SECURITY_HEADERS]
+
         def start(status, headers, exc_info=None):
             present = {name.lower() for name, _ in headers}
-            headers = list(headers) + [(n, v) for n, v in SECURITY_HEADERS if n.lower() not in present]
+            headers = list(headers) + [(n, v) for n, v in extra if n.lower() not in present]
             return start_response(status, headers, exc_info)
         return app(environ, start)
     return wrapped

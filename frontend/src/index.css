@@ -731,6 +731,15 @@ button.more[aria-expanded="true"] {
 }
 /* Tips (components/Tip.jsx): a note with a little arrow pointing up at the
    thing it's about. */
+.login-language {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+}
+.login-language select {
+  width: auto;
+}
 .tip {
   position: relative;
   display: flex;
@@ -1361,6 +1370,13 @@ button[aria-pressed="true"] {
 /* Leaflet's own controls use a white UI; keep its text readable in dark mode. */
 .leaflet-container {
   font: inherit;
+  /* Leaflet lays out its panes and controls left to right; in a Hebrew page
+     the map itself stays that way (texts inside still read right to left). */
+  direction: ltr;
+}
+.leaflet-container .leaflet-tooltip,
+.leaflet-container .leaflet-popup-content {
+  unicode-bidi: plaintext;
 }
 
 .pin span {

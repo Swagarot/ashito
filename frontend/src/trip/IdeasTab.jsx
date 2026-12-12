@@ -5,6 +5,7 @@ import { op } from "../store/ops.js";
 import { dispatch } from "../store/store.js";
 import { useTripView } from "./context.js";
 import { Thumb } from "./ItineraryTab.jsx";
+import { t } from "../i18n.js";
 
 // Ideas: places you might visit but haven't put on a day yet. They show on
 // the map as hollow pins; "Add to day" turns one into a stop.
@@ -25,7 +26,7 @@ export default function IdeasTab({ trip, near }) {
 
   return (
     <div className="tab-body">
-      <p className="muted small">Places you might visit. Save them here, then add them to a day when you decide.</p>
+      <p className="muted small">{t("Places you might visit. Save them here, then add them to a day when you decide.")}</p>
       {searching ? (
         <PlaceSearch
           near={near}
@@ -38,11 +39,11 @@ export default function IdeasTab({ trip, near }) {
         />
       ) : (
         <button className="primary" onClick={() => setSearching(true)}>
-          + Save a place
+          {t("+ Save a place")}
         </button>
       )}
 
-      {ideas.length === 0 && !searching && <p className="empty muted">No saved places yet.</p>}
+      {ideas.length === 0 && !searching && <p className="empty muted">{t("No saved places yet.")}</p>}
 
       <ul className="idea-list">
         {ideas.map((idea) => (
@@ -57,28 +58,28 @@ export default function IdeasTab({ trip, near }) {
             <div className="stop-body">
               <span className="stop-name">{idea.name}</span>
               <p className="muted small">{[idea.category, idea.address].filter(Boolean).join(" · ")}</p>
-              {idea.opening_hours && <p className="small hours">Hours: {idea.opening_hours}</p>}
+              {idea.opening_hours && <p className="small hours">{t("Hours:")}{" "}{idea.opening_hours}</p>}
             </div>
             <div className="icon-buttons">
               {trip.days.length > 0 ? (
                 <select
                   className="move-select"
-                  aria-label={`Add ${idea.name} to a day`}
+                  aria-label={t("Add {name} to a day", { name: idea.name })}
                   value=""
                   onChange={(e) => e.target.value && schedule(idea, e.target.value)}
                 >
-                  <option value="">Add to day…</option>
+                  <option value="">{t("Add to day…")}</option>
                   {trip.days.map((d, i) => (
                     <option key={d.id} value={d.id}>
-                      Day {i + 1}
+                      {t("Day")}{" "}{i + 1}
                     </option>
                   ))}
                 </select>
               ) : (
-                <span className="muted small">Add a day first</span>
+                <span className="muted small">{t("Add a day first")}</span>
               )}
               <button
-                aria-label={`Remove ${idea.name}`}
+                aria-label={t("Remove {name}", { name: idea.name })}
                 className="danger"
                 onClick={() => dispatch(op.deleteItem("ideas", trip.id, idea.id))}
               >

@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { getLanguage } from "../settings.js";
 import { useStore } from "../store/hooks.js";
 import { useTripView } from "../trip/context.js";
+import { t } from "../i18n.js";
 
 // Type a place name -> results from the backend (/places/search, which asks
 // Photon/OpenStreetMap) -> pick one -> see its details (photo, hours,
@@ -17,7 +18,7 @@ import { useTripView } from "../trip/context.js";
 //     button) sits inside the bar, and `targets` lets you pick where the
 //     place goes (a day, or Ideas). After adding it resets for the next one.
 export default function PlaceSearch({
-  near, onAdd, onCustom, onCancel, initialQuery = "", addLabel = "Add to day",
+  near, onAdd, onCustom, onCancel, initialQuery = "", addLabel = t("Add to day"),
   compact = false, leading = null, targets = null, below = null,
 }) {
   const { online } = useStore();
@@ -102,8 +103,8 @@ export default function PlaceSearch({
     }, chosenTarget);
     if (compact) {
       // Ready for the next place; say where this one went.
-      const label = targets?.find((t) => t.id === chosenTarget)?.label;
-      setDone(`Added "${place.name}"${label ? ` to ${label}` : ""}`);
+      const label = targets?.find((target) => target.id === chosenTarget)?.label;
+      setDone(label ? t("Added “{name}” to {where}", { name: place.name, where: label }) : t("Added “{name}”", { name: place.name }));
       setTimeout(() => setDone(null), 3000);
       setQuery("");
       setSelected(null);
@@ -127,8 +128,8 @@ export default function PlaceSearch({
           {leading}
           <input
             type="search"
-            placeholder={online ? "Search places to add…" : "Search needs a connection"}
-            aria-label="Search places"
+            placeholder={online ? t("Search places to add…") : t("Search needs a connection")}
+            aria-label={t("Search places")}
             disabled={!online}
             value={query}
             onChange={(e) => {
@@ -138,7 +139,7 @@ export default function PlaceSearch({
             onKeyDown={(e) => e.key === "Escape" && clear()}
           />
           {query && (
-            <button className="icon-btn" aria-label="Clear search" onClick={clear}>
+            <button className="icon-btn" aria-label={t("Clear search")} onClick={clear}>
               ✕
             </button>
           )}
@@ -162,8 +163,8 @@ export default function PlaceSearch({
               />
             ) : (
               <>
-                {searching && <p className="muted small">Searching…</p>}
-                {!searching && results.length === 0 && !error && <p className="muted small">No places found.</p>}
+                {searching && <p className="muted small">{t("Searching…")}</p>}
+                {!searching && results.length === 0 && !error && <p className="muted small">{t("No places found.")}</p>}
                 <ul className="results">
                   {results.map((r) => (
                     <li key={r.osm_ref}>
@@ -177,8 +178,8 @@ export default function PlaceSearch({
               </>
             )}
             <p className="attribution">
-              Search: <a href="https://photon.komoot.io" target="_blank" rel="noreferrer">Photon</a> ·{" "}
-              <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>
+              {t("Search:")}{" "}<a href="https://photon.komoot.io" target="_blank" rel="noreferrer">{t("Photon")}</a> ·{" "}
+              <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t("© OpenStreetMap")}</a>
             </p>
           </div>
         )}
@@ -189,10 +190,10 @@ export default function PlaceSearch({
   if (!online) {
     return (
       <div className="place-search">
-        <p className="muted small">Place search needs a connection. You can still add a stop by hand.</p>
+        <p className="muted small">{t("Place search needs a connection. You can still add a stop by hand.")}</p>
         <div className="form-actions">
-          <button onClick={onCustom}>Add by hand</button>
-          <button onClick={onCancel}>Cancel</button>
+          <button onClick={onCustom}>{t("Add by hand")}</button>
+          <button onClick={onCancel}>{t("Cancel")}</button>
         </div>
       </div>
     );
@@ -204,15 +205,15 @@ export default function PlaceSearch({
         <input
           type="search"
           autoFocus
-          placeholder="Search places: museums, cafés, landmarks…"
-          aria-label="Search places"
+          placeholder={t("Search places: museums, cafés, landmarks…")}
+          aria-label={t("Search places")}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
             setSelected(null);
           }}
         />
-        <button onClick={onCancel}>Cancel</button>
+        <button onClick={onCancel}>{t("Cancel")}</button>
       </div>
 
       {error && <p className="error">{error.message}</p>}
@@ -221,9 +222,9 @@ export default function PlaceSearch({
         <PlaceCard selected={selected} adding={adding} addLabel={addLabel} onAdd={onAdd ? add : null} onBack={() => setSelected(null)} />
       ) : (
         <>
-          {searching && <p className="muted small">Searching…</p>}
+          {searching && <p className="muted small">{t("Searching…")}</p>}
           {!searching && query.trim().length >= 2 && results.length === 0 && !error && (
-            <p className="muted small">No places found.</p>
+            <p className="muted small">{t("No places found.")}</p>
           )}
           <ul className="results">
             {results.map((r) => (
@@ -237,14 +238,14 @@ export default function PlaceSearch({
           </ul>
           {onCustom && (
             <button className="link small" onClick={onCustom}>
-              Can't find it? Add a stop by hand
+              {t("Can't find it? Add a stop by hand")}
             </button>
           )}
         </>
       )}
       <p className="attribution">
-        Search: <a href="https://photon.komoot.io" target="_blank" rel="noreferrer">Photon</a> ·{" "}
-        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>
+        {t("Search:")}{" "}<a href="https://photon.komoot.io" target="_blank" rel="noreferrer">{t("Photon")}</a> ·{" "}
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t("© OpenStreetMap")}</a>
       </p>
     </div>
   );
@@ -254,9 +255,9 @@ function PlaceCard({ selected, adding, addLabel, onAdd, onBack, targets, target,
   const { result, details, loading } = selected;
   const place = { ...result, ...(details ?? {}) };
   const facts = [
-    place.cuisine && `Cuisine: ${place.cuisine}`,
-    place.fee === "yes" ? "Entry fee" : place.fee === "no" ? "Free entry" : place.fee && `Fee: ${place.fee}`,
-    place.wheelchair === "yes" ? "Wheelchair accessible" : place.wheelchair === "limited" && "Limited wheelchair access",
+    place.cuisine && t("Cuisine: {value}", { value: place.cuisine }),
+    place.fee === "yes" ? t("Entry fee") : place.fee === "no" ? t("Free entry") : place.fee && t("Fee: {value}", { value: place.fee }),
+    place.wheelchair === "yes" ? t("Wheelchair accessible") : place.wheelchair === "limited" && t("Limited wheelchair access"),
   ].filter(Boolean);
 
   return (
@@ -265,20 +266,20 @@ function PlaceCard({ selected, adding, addLabel, onAdd, onBack, targets, target,
       <div className="place-body">
         <h3>{place.name}</h3>
         <p className="muted small">{[place.category, place.address].filter(Boolean).join(" · ")}</p>
-        {loading && <p className="muted small">Loading details…</p>}
+        {loading && <p className="muted small">{t("Loading details…")}</p>}
         {place.description && (
           <p className="small place-description">
             {place.description}{" "}
             {place.source_url && (
               <a href={place.source_url} target="_blank" rel="noreferrer">
-                Wikipedia
+                {t("Wikipedia")}
               </a>
             )}
           </p>
         )}
         {place.opening_hours && (
           <p className="small">
-            <strong>Hours:</strong> {place.opening_hours}
+            <strong>{t("Hours:")}</strong> {place.opening_hours}
           </p>
         )}
         {facts.length > 0 && <p className="small">{facts.join(" · ")}</p>}
@@ -286,7 +287,7 @@ function PlaceCard({ selected, adding, addLabel, onAdd, onBack, targets, target,
           <p className="small">
             {place.website && (
               <a href={place.website} target="_blank" rel="noreferrer">
-                Website
+                {t("Website")}
               </a>
             )}
             {place.website && place.phone && " · "}
@@ -295,10 +296,10 @@ function PlaceCard({ selected, adding, addLabel, onAdd, onBack, targets, target,
         )}
         <div className="form-actions">
           {targets && (
-            <select aria-label="Add to" value={target ?? ""} onChange={(e) => onTarget(e.target.value)}>
-              {targets.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label}
+            <select aria-label={t("Add to")} value={target ?? ""} onChange={(e) => onTarget(e.target.value)}>
+              {targets.map((target) => (
+                <option key={target.id} value={target.id}>
+                  {target.label}
                 </option>
               ))}
             </select>
@@ -306,10 +307,10 @@ function PlaceCard({ selected, adding, addLabel, onAdd, onBack, targets, target,
           {/* No onAdd = look only (a trip you can only view). */}
           {onAdd && (
             <button className="primary" onClick={onAdd} disabled={adding}>
-              {adding ? "Saving…" : addLabel}
+              {adding ? t("Saving…") : addLabel}
             </button>
           )}
-          <button onClick={onBack}>Back</button>
+          <button onClick={onBack}>{t("Back")}</button>
         </div>
       </div>
     </div>

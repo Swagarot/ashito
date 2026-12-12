@@ -17,6 +17,7 @@ but with 2 or 4 at once each took 2-6 s and most hit the timeout.
 import datetime as dt
 import re
 import threading
+import time
 
 from cachetools import TTLCache
 
@@ -30,6 +31,13 @@ _lock = threading.Lock()
 # Held while asking Transitous: one request at a time (see the top of the
 # file), also when several days or people ask at once.
 _upstream = threading.Lock()
+# Bounds, so a slow Transitous (or someone asking for many days at once)
+# can't keep the server's request threads waiting: a ride waits at most
+# QUEUE_WAIT seconds for its turn, and a day stops asking after DAY_BUDGET.
+# Rides left out are marked unanswered (the day is "incomplete", asked again
+# next time).
+QUEUE_WAIT = 15
+DAY_BUDGET = 30
 
 
 def decode_polyline(encoded, precision=6):
@@ -170,11 +178,15 @@ def plan_pair(a, b, date, lang="en"):
     with _lock:
         if key in _cache:
             return _cache[key]
-    with _upstream:
+    if not _upstream.acquire(timeout=QUEUE_WAIT):
+        raise UpstreamError("transitous: busy")
+    try:
         with _lock:
             if key in _cache:  # someone else asked for it while we waited
                 return _cache[key]
         data = _ask(a, b, date, lang)
+    finally:
+        _upstream.release()
     itineraries = data.get("itineraries") or []
     best = best_itinerary(itineraries) if itineraries else None
     result = summarize(best) if best else None
@@ -206,8 +218,11 @@ def plan_day(points, date, lang="en"):
     date = travel_date(date)
     legs, parts, geometry, total = [], [], [], 0
     failed = False
+    started = time.monotonic()
     for a, b in list(zip(points, points[1:]))[:MAX_PAIRS]:
         try:
+            if time.monotonic() - started > DAY_BUDGET:
+                raise UpstreamError("transitous: out of time for this day")
             leg = plan_pair(a, b, date, lang)
         except UpstreamError:
             leg, failed = None, True

@@ -25,7 +25,7 @@ import { BikeIcon, CarIcon, DeleteIcon, DownIcon, EditIcon, GripIcon, TransitIco
 import PlaceSearch from "../components/PlaceSearch.jsx";
 import { addDays, formatDay } from "../dates.js";
 import { centerOf, estimateTravel, formatDistance, formatDuration } from "../geo.js";
-import { ROUTE_LINES, setRouteLines, useRouteLines } from "../settings.js";
+import { getLanguage, ROUTE_LINES, setRouteLines, useRouteLines } from "../settings.js";
 import { op } from "../store/ops.js";
 import { dispatch } from "../store/store.js";
 import { categoryIcon } from "./categories.js";
@@ -36,25 +36,29 @@ import { googleMapsDayUrl, googleMapsPlaceUrl } from "./export.js";
 import { dayEnds, dayPoints } from "./stays.js";
 import { useTripView } from "./context.js";
 import { describe as describeWeather } from "./weather.js";
+import { t, tk, tn } from "../i18n.js";
 
 // The Itinerary tab: days, their stops, travel between them, and adding
 // places. Every change is an op (store/ops.js): dispatch() applies it on
 // screen immediately and the sync loop sends it when there's a connection.
 
 const TRAVEL_MODES = {
-  walk: { name: "Walk", Icon: WalkIcon },
-  bike: { name: "Bike", Icon: BikeIcon },
-  drive: { name: "Drive", Icon: CarIcon },
-  transit: { name: "Transit", Icon: TransitIcon },
+  walk: { name: tk("Walk"), Icon: WalkIcon },
+  bike: { name: tk("Bike"), Icon: BikeIcon },
+  drive: { name: tk("Drive"), Icon: CarIcon },
+  transit: { name: tk("Transit"), Icon: TransitIcon },
 };
-const MODE_VERB = { walk: "walk", bike: "by bike", drive: "drive", transit: "by transit" };
+// "15 min walk", in the app's language.
+const MODE_PHRASE = { walk: tk("{time} walk"), bike: tk("{time} by bike"), drive: tk("{time} drive"), transit: tk("{time} by transit") };
+const travelText = (mode, time) => t(MODE_PHRASE[mode ?? "walk"] ?? MODE_PHRASE.walk, { time });
 
-// Plain names for public-transport modes (Transitous / GTFS mode names).
+// Plain names for public-transport modes (Transitous / GTFS mode names),
+// translated where shown.
 const TRANSIT_NAMES = {
-  SUBWAY: "Subway", METRO: "Metro", TRAM: "Tram", BUS: "Bus", COACH: "Coach", FERRY: "Ferry",
-  AIRPLANE: "Flight", RAIL: "Train", REGIONAL_RAIL: "Train", REGIONAL_FAST_RAIL: "Express train",
-  HIGHSPEED_RAIL: "High-speed train", LONG_DISTANCE: "Long-distance train", NIGHT_RAIL: "Night train",
-  SUBURBAN: "Suburban train", CABLE_CAR: "Cable car", FUNICULAR: "Funicular", AERIAL_LIFT: "Cable car",
+  SUBWAY: tk("Subway"), METRO: tk("Metro"), TRAM: tk("Tram"), BUS: tk("Bus"), COACH: tk("Coach"), FERRY: tk("Ferry"),
+  AIRPLANE: tk("Flight"), RAIL: tk("Train"), REGIONAL_RAIL: tk("Train"), REGIONAL_FAST_RAIL: tk("Express train"),
+  HIGHSPEED_RAIL: tk("High-speed train"), LONG_DISTANCE: tk("Long-distance train"), NIGHT_RAIL: tk("Night train"),
+  SUBURBAN: tk("Suburban train"), CABLE_CAR: tk("Cable car"), FUNICULAR: tk("Funicular"), AERIAL_LIFT: tk("Cable car"),
 };
 
 // Icons for public-transport legs (Transitous / GTFS mode names).
@@ -87,7 +91,7 @@ export default function ItineraryTab({ trip, near }) {
       {days.length > 0 && <TravelBar trip={trip} />}
       <Itinerary trip={trip} near={near} />
       <button className="add-day" onClick={() => dispatch(op.createDay(trip.id, { date: suggestedDate() }))}>
-        + Add day
+        {t("+ Add day")}
       </button>
     </div>
   );
@@ -105,8 +109,8 @@ function TravelBar({ trip }) {
   return (
     <div className="travel-bar">
       <div className="travel-bar-item">
-        <span className="muted small">All days</span>
-        <div className="mode-switch" role="radiogroup" aria-label="How you get around on all days">
+        <span className="muted small">{t("All days")}</span>
+        <div className="mode-switch" role="radiogroup" aria-label={t("How you get around on all days")}>
           {Object.entries(TRAVEL_MODES).map(([value, { name, Icon }]) => {
             // Filled only when every day uses it.
             const chosen = modes.size === 1 && modes.has(value);
@@ -115,8 +119,8 @@ function TravelBar({ trip }) {
                 key={value}
                 role="radio"
                 aria-checked={chosen}
-                aria-label={`${name} on all days`}
-                title={`${name} on all days`}
+                aria-label={t("{mode} on all days", { mode: t(name) })}
+                title={t("{mode} on all days", { mode: t(name) })}
                 onClick={() => !chosen && setAll(value)}
               >
                 <Icon />
@@ -126,17 +130,17 @@ function TravelBar({ trip }) {
         </div>
       </div>
       <div className="travel-bar-item">
-        <span className="muted small">Lines</span>
-        <div className="mode-switch text" role="radiogroup" aria-label="Lines between stops on the map">
+        <span className="muted small">{t("Lines")}</span>
+        <div className="mode-switch text" role="radiogroup" aria-label={t("Lines between stops on the map")}>
           {Object.entries(ROUTE_LINES).map(([value, name]) => (
             <button
               key={value}
               role="radio"
               aria-checked={lines === value}
-              title={LINES_HELP[value]}
+              title={t(LINES_HELP[value])}
               onClick={() => setRouteLines(value)}
             >
-              {name}
+              {t(name)}
             </button>
           ))}
         </div>
@@ -146,9 +150,9 @@ function TravelBar({ trip }) {
 }
 
 const LINES_HELP = {
-  off: "No lines between stops on the map",
-  straight: "Straight lines and estimated times (instant, works offline)",
-  real: "Real roads, travel times and transit rides (loads from the server)",
+  off: tk("No lines between stops on the map"),
+  straight: tk("Straight lines and estimated times (instant, works offline)"),
+  real: tk("Real roads, travel times and transit rides (loads from the server)"),
 };
 
 // --- Drag and drop -------------------------------------------------------------
@@ -265,8 +269,10 @@ function Day({ day, index, days, near, lodgings }) {
 
   const reorder = (delta) => dispatch(op.reorderDays(tripId, movedIds(days, index, delta)));
   const remove = () => {
-    const what = day.stops.length ? ` and its ${day.stops.length} stop(s)` : "";
-    if (window.confirm(`Delete day ${index + 1}${what}?`)) dispatch(op.deleteDay(tripId, day.id));
+    const question = day.stops.length
+      ? tn(day.stops.length, "Delete day {day} and its {n} stop?", "Delete day {day} and its {n} stops?", { day: index + 1 })
+      : t("Delete day {day}?", { day: index + 1 });
+    if (window.confirm(question)) dispatch(op.deleteDay(tripId, day.id));
   };
   const addStop = async (values) => {
     await dispatch(op.createStop(tripId, day.id, values));
@@ -292,7 +298,7 @@ function Day({ day, index, days, near, lodgings }) {
           <div className="day-title-block">
             <h2>
               <span className="day-badge">{index + 1}</span>
-              Day {index + 1}
+              {t("Day")}{" "}{index + 1}
               {day.date && <span className="day-date"> · {formatDay(day.date)}</span>}
               {forecast && (
                 <span className="day-weather" title={describeWeather(forecast.weather_code).text}>
@@ -303,20 +309,25 @@ function Day({ day, index, days, near, lodgings }) {
             {day.title && <p className="day-title">{day.title}</p>}
             {gmaps && (
               <a className="gmaps-link small" href={gmaps.url} target="_blank" rel="noreferrer">
-                Open in Google Maps ↗{gmaps.truncated && " (first 11 places)"}
+                {t("Open in Google Maps ↗")}{gmaps.truncated && ` ${t("(first 11 places)")}`}
               </a>
             )}
             {!route && estimate > 0 && (
               <p className="muted small">
-                about {formatDuration(estimate)} {MODE_VERB[day.travel_mode ?? "walk"]} in total (estimate)
+                {t("about {travel} in total (estimate)", { travel: travelText(day.travel_mode, formatDuration(estimate)) })}
               </p>
             )}
             {route && (
               <p className="muted small">
-                {formatDuration(route.duration_s)} {MODE_VERB[day.travel_mode ?? "walk"]}
-                {route.distance_m > 0 && ` · ${formatDistance(route.distance_m / 1000)}`} in total
+                {travelText(day.travel_mode, formatDuration(route.duration_s))}
+                {route.distance_m > 0 && ` · ${formatDistance(route.distance_m / 1000)}`} {t("in total")}
                 {route.planned_for && route.planned_for !== day.date && (
-                  <> · times for a typical {new Date(route.planned_for).toLocaleDateString(undefined, { weekday: "long" })}</>
+                  <>
+                    {" · "}
+                    {t("times for a typical {weekday}", {
+                      weekday: new Date(route.planned_for).toLocaleDateString(getLanguage(), { weekday: "long" }),
+                    })}
+                  </>
                 )}
               </p>
             )}
@@ -324,16 +335,16 @@ function Day({ day, index, days, near, lodgings }) {
               <p className="weather-warning small" role="note">
                 ⚠ {warn.text}
                 {weather.outdoor.length > 0 &&
-                  ` · ${weather.outdoor.length} outdoor stop${weather.outdoor.length > 1 ? "s" : ""}: ${weather.outdoor
-                    .map((s) => s.name)
-                    .join(", ")}`}
+                  ` · ${tn(weather.outdoor.length, "{n} outdoor stop: {names}", "{n} outdoor stops: {names}", {
+                    names: weather.outdoor.map((s) => s.name).join(", "),
+                  })}`}
               </p>
             )}
             {day.notes && <p className="notes">{day.notes}</p>}
           </div>
           <div className="day-tools">
             {/* Four icon buttons, like Google Maps' travel modes; the chosen one is filled. */}
-            <div className="mode-switch" role="radiogroup" aria-label="How you get around this day">
+            <div className="mode-switch" role="radiogroup" aria-label={t("How you get around this day")}>
               {Object.entries(TRAVEL_MODES).map(([value, { name, Icon }]) => {
                 const chosen = (day.travel_mode ?? "walk") === value;
                 return (
@@ -341,8 +352,8 @@ function Day({ day, index, days, near, lodgings }) {
                     key={value}
                     role="radio"
                     aria-checked={chosen}
-                    aria-label={name}
-                    title={name}
+                    aria-label={t(name)}
+                    title={t(name)}
                     onClick={() => !chosen && dispatch(op.updateDay(tripId, day.id, { travel_mode: value }))}
                   >
                     <Icon />
@@ -350,23 +361,23 @@ function Day({ day, index, days, near, lodgings }) {
                 );
               })}
             </div>
-            <button className="more" aria-label={`Day ${index + 1} actions`} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+            <button className="more" aria-label={t("Day {n} actions", { n: index + 1 })} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
               ⋯
             </button>
           </div>
           {menu && (
             <div className="actions-row">
               <button disabled={index === 0} onClick={() => reorder(-1)}>
-                <UpIcon /> Earlier
+                <UpIcon />{" "}{t("Earlier")}
               </button>
               <button disabled={index === days.length - 1} onClick={() => reorder(1)}>
-                <DownIcon /> Later
+                <DownIcon />{" "}{t("Later")}
               </button>
               <button onClick={() => setEditing(true)}>
-                <EditIcon /> Edit
+                <EditIcon />{" "}{t("Edit")}
               </button>
               <button className="danger" onClick={remove}>
-                <DeleteIcon /> Delete
+                <DeleteIcon />{" "}{t("Delete")}
               </button>
             </div>
           )}
@@ -375,7 +386,7 @@ function Day({ day, index, days, near, lodgings }) {
 
       <SortableContext items={day.stops.map((s) => s.id)} strategy={verticalListSortingStrategy}>
         <ol ref={setNodeRef} className={`stop-list${isOver ? " drop-target" : ""}`}>
-          {ends.start && <StayRow stay={ends.start} label="Start at" />}
+          {ends.start && <StayRow stay={ends.start} label={t("Start at")} />}
           {day.stops.map((stop, stopIndex) => (
             <Stop
               key={stop.id}
@@ -387,11 +398,11 @@ function Day({ day, index, days, near, lodgings }) {
               leg={legInto(stop.id)}
             />
           ))}
-          {day.stops.length === 0 && <li className="empty-day muted small">No stops yet. Drag one here or add a place.</li>}
+          {day.stops.length === 0 && <li className="empty-day muted small">{t("No stops yet. Drag one here or add a place.")}</li>}
           {ends.end && lastPlace && (
             <Leg from={lastPlace} to={ends.end} mode={day.travel_mode ?? "walk"} leg={legInto("end")} />
           )}
-          {ends.end && <StayRow stay={ends.end} label="End at" />}
+          {ends.end && <StayRow stay={ends.end} label={t("End at")} />}
         </ol>
       </SortableContext>
 
@@ -399,11 +410,11 @@ function Day({ day, index, days, near, lodgings }) {
         <PlaceSearch near={searchNear} onAdd={addStop} onCustom={() => setAdding("manual")} onCancel={() => setAdding(null)} />
       )}
       {adding === "manual" && (
-        <StopForm submitLabel="Add stop" near={searchNear} onCancel={() => setAdding(null)} onSubmit={addStop} />
+        <StopForm submitLabel={t("Add stop")} near={searchNear} onCancel={() => setAdding(null)} onSubmit={addStop} />
       )}
       {adding === null && (
         <button className="link" onClick={() => setAdding("search")}>
-          + Add a place
+          {t("+ Add a place")}
         </button>
       )}
     </li>
@@ -430,7 +441,7 @@ function Stop({ stop, index, day, days, previous, leg }) {
       <li ref={setNodeRef} style={style} className="stop editing">
         <PlaceSearch
           initialQuery={stop.name}
-          addLabel="Use these details"
+          addLabel={t("Use these details")}
           near={stop.lat != null ? { lat: stop.lat, lng: stop.lng } : null}
           onCancel={() => setLookingUp(false)}
           onAdd={async (fields) => {
@@ -471,7 +482,7 @@ function Stop({ stop, index, day, days, previous, leg }) {
         onMouseLeave={() => setHighlight(null)}
         onClick={() => setHighlight(stop.id)}
       >
-        <button ref={setActivatorNodeRef} className="grip" aria-label={`Drag ${stop.name}`} {...attributes} {...listeners}>
+        <button ref={setActivatorNodeRef} className="grip" aria-label={t("Drag {name}", { name: stop.name })} {...attributes} {...listeners}>
           <GripIcon />
         </button>
         <Thumb place={stop} number={index + 1} />
@@ -480,30 +491,30 @@ function Stop({ stop, index, day, days, previous, leg }) {
             {stop.name}
           </a>
           {stop.ai_session_id && (
-            <span className="ai-badge" title="Added by the AI">
-              AI
+            <span className="ai-badge" title={t("Added by the AI")}>
+              {t("AI")}
             </span>
           )}
           {(stop.rating || stop.visited) && (
             <p className="memory-line small">
               {stop.rating ? <Stars value={stop.rating} size="small" /> : null}
-              {stop.visited && <span className="visited-badge">✓ Been here</span>}
+              {stop.visited && <span className="visited-badge">{t("✓ Been here")}</span>}
             </p>
           )}
           <p className="muted small">{[stop.time, stop.category, stop.address].filter(Boolean).join(" · ")}</p>
-          {stop.opening_hours && <p className="small hours">Hours: {stop.opening_hours}</p>}
+          {stop.opening_hours && <p className="small hours">{t("Hours:")}{" "}{stop.opening_hours}</p>}
           {stop.notes && <p className="notes small">{stop.notes}</p>}
           {stop.website && (
             <a className="small" href={stop.website} target="_blank" rel="noreferrer">
-              Website
+              {t("Website")}
             </a>
           )}
         </div>
         <button
           className={`more${stop.rating || stop.photos?.length ? " has-memories" : ""}`}
-          aria-label={`Rate ${stop.name} and add photos`}
+          aria-label={t("Rate {name} and add photos", { name: stop.name })}
           aria-expanded={memories}
-          title="Rate & photos"
+          title={t("Rate & photos")}
           onClick={(e) => {
             e.stopPropagation();
             setMemories((m) => !m);
@@ -513,7 +524,7 @@ function Stop({ stop, index, day, days, previous, leg }) {
         </button>
         <button
           className="more"
-          aria-label={`${stop.name} actions`}
+          aria-label={t("{name} actions", { name: stop.name })}
           aria-expanded={menu}
           onClick={(e) => {
             e.stopPropagation();
@@ -525,41 +536,41 @@ function Stop({ stop, index, day, days, previous, leg }) {
         {menu && (
         <div className="actions-row">
           {/* Besides dragging: for keyboard/screen-reader users and precise moves. */}
-          <button aria-label="Move stop up" disabled={index === 0} onClick={() => reorder(-1)}>
+          <button aria-label={t("Move stop up")} disabled={index === 0} onClick={() => reorder(-1)}>
             <UpIcon />
           </button>
-          <button aria-label="Move stop down" disabled={index === day.stops.length - 1} onClick={() => reorder(1)}>
+          <button aria-label={t("Move stop down")} disabled={index === day.stops.length - 1} onClick={() => reorder(1)}>
             <DownIcon />
           </button>
           {days.length > 1 && (
             <select
               className="move-select"
-              aria-label="Move to another day"
+              aria-label={t("Move to another day")}
               value=""
               onChange={(e) => e.target.value && dispatch(op.moveStop(tripId, stop.id, e.target.value))}
             >
-              <option value="">Move…</option>
+              <option value="">{t("Move…")}</option>
               {days.map((d, i) =>
                 d.id === day.id ? null : (
                   <option key={d.id} value={d.id}>
-                    To day {i + 1}
+                    {t("To day")}{" "}{i + 1}
                   </option>
                 ),
               )}
             </select>
           )}
           {!stop.osm_ref && (
-            <button onClick={() => setLookingUp(true)} title="Find this place to add its photo, hours and position">
-              🔎 Find place details
+            <button onClick={() => setLookingUp(true)} title={t("Find this place to add its photo, hours and position")}>
+              {t("🔎 Find place details")}
             </button>
           )}
-          <button aria-label="Edit stop" onClick={() => setEditing(true)}>
+          <button aria-label={t("Edit stop")} onClick={() => setEditing(true)}>
             <EditIcon />
           </button>
           <button
-            aria-label="Delete stop"
+            aria-label={t("Delete stop")}
             className="danger"
-            onClick={() => window.confirm(`Delete "${stop.name}"?`) && dispatch(op.deleteStop(tripId, stop.id))}
+            onClick={() => window.confirm(t("Delete “{name}”?", { name: stop.name })) && dispatch(op.deleteStop(tripId, stop.id))}
           >
             <DeleteIcon />
           </button>
@@ -613,24 +624,24 @@ function Leg({ from, to, mode, leg }) {
         <span className="leg-line" aria-hidden="true" />
         <div className="transit-rides">
           <span className="muted">
-            {formatDuration(leg.duration_s)} by public transport
-            {leg.transfers > 0 && ` · ${leg.transfers} change${leg.transfers > 1 ? "s" : ""}`}
+            {formatDuration(leg.duration_s)}{" "}{t("by public transport")}
+            {leg.transfers > 0 && ` · ${tn(leg.transfers, "{n} change", "{n} changes")}`}
           </span>
-          {leg.steps.length === 0 && <span className="muted">Walk the whole way</span>}
+          {leg.steps.length === 0 && <span className="muted">{t("Walk the whole way")}</span>}
           {leg.steps.map((s, i) => (
             <div key={i} className="ride" title={s.title || s.line}>
               <span className="line-badge" style={{ "--line": s.color ?? "var(--muted)" }}>
                 {TRANSIT_ICONS[s.mode] ?? "🚍"} {s.line}
               </span>
               <span>
-                {TRANSIT_NAMES[s.mode] ?? "Transit"}
+                {t(TRANSIT_NAMES[s.mode] ?? "Transit")}
                 {s.from && s.to && (
                   <span className="muted">
                     {" "}
                     · {s.from} → {s.to}
                   </span>
                 )}
-                {s.minutes > 0 && <span className="muted"> · {s.minutes} min</span>}
+                {s.minutes > 0 && <span className="muted"> · {t("{n} min", { n: s.minutes })}</span>}
               </span>
             </div>
           ))}
@@ -642,8 +653,8 @@ function Leg({ from, to, mode, leg }) {
   // estimate from the straight-line distance, marked with "about".
   const guess = leg ? null : estimateTravel(from, to, mode);
   const text = leg
-    ? `${formatDuration(leg.duration_s)} ${MODE_VERB[mode]} · ${formatDistance(leg.distance_m / 1000)}`
-    : `about ${formatDuration(guess.seconds)} ${MODE_VERB[mode]} · ~${formatDistance(guess.km)}`;
+    ? `${travelText(mode, formatDuration(leg.duration_s))} · ${formatDistance(leg.distance_m / 1000)}`
+    : `${t("about {travel}", { travel: travelText(mode, formatDuration(guess.seconds)) })} · ~${formatDistance(guess.km)}`;
   return (
     <li className="leg muted small">
       <span className="leg-line" aria-hidden="true" />

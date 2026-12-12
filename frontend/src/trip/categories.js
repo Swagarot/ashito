@@ -1,3 +1,4 @@
+import { t, tk } from "../i18n.js";
 // An icon for a kind of place, shown when a place has no photo (most cafés
 // and shops don't have one on Wikipedia).
 const ICONS = [
@@ -23,12 +24,18 @@ export function categoryIcon(category) {
   return "📍";
 }
 
-// Expense categories (the backend accepts exactly these keys).
+// Expense categories (the backend accepts exactly these keys). The labels are
+// translated where shown: categoryLabel().
 export const EXPENSE_CATEGORIES = {
-  food: "🍜 Food",
-  transport: "🚆 Transport",
-  lodging: "🛏️ Lodging",
-  activities: "🎟️ Activities",
-  shopping: "🛍️ Shopping",
-  other: "📦 Other",
+  food: tk("🍜 Food"),
+  transport: tk("🚆 Transport"),
+  lodging: tk("🛏️ Lodging"),
+  activities: tk("🎟️ Activities"),
+  shopping: tk("🛍️ Shopping"),
+  other: tk("📦 Other"),
 };
+
+// "🍜 Food" in the app's language, and its two parts.
+export const categoryLabel = (key) => (EXPENSE_CATEGORIES[key] ? t(EXPENSE_CATEGORIES[key]) : key);
+export const categoryEmoji = (key) => (EXPENSE_CATEGORIES[key] ?? "📦").split(" ")[0];
+export const categoryName = (key) => categoryLabel(key).split(" ").slice(1).join(" ") || key;

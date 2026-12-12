@@ -3,8 +3,11 @@ import { Navigate, useLocation } from "react-router";
 import { api } from "../api.js";
 import { useAuth } from "../auth/context.js";
 import { ErrorMessage } from "../components/common.jsx";
+import { t } from "../i18n.js";
+import { LANGUAGES, setLanguage, useLanguage } from "../settings.js";
 
 export default function LoginPage() {
+  const language = useLanguage();
   const { user, login, register } = useAuth();
   const [mode, setMode] = useState("login"); // "login" | "register" | "forgot"
   const [canReset, setCanReset] = useState(false); // the server can mail reset links (SMTP set up)
@@ -58,28 +61,28 @@ export default function LoginPage() {
       <div className="brand-mark" aria-hidden="true">
         ✈
       </div>
-      <h1>Ashito</h1>
-      <p className="muted">Plan trips day by day.</p>
+      <h1>{t("Ashito")}</h1>
+      <p className="muted">{t("Plan trips day by day.")}</p>
 
       <div className="card auth-card">
         {mode === "forgot" ? (
-          <p className="hint">Enter your account's email and we'll send a link to choose a new password.</p>
+          <p className="hint">{t("Enter your account's email and we'll send a link to choose a new password.")}</p>
         ) : canRegister ? (
           <div className="tabs" role="tablist">
             <button role="tab" aria-selected={!isRegister} onClick={() => setMode("login")}>
-              Log in
+              {t("Log in")}
             </button>
             <button role="tab" aria-selected={isRegister} onClick={() => setMode("register")}>
-              Create account
+              {t("Create account")}
             </button>
           </div>
         ) : (
-          <p className="hint">New here? Ask the server's owner for a trip invite link to create an account.</p>
+          <p className="hint">{t("New here? Ask the server's owner for a trip invite link to create an account.")}</p>
         )}
 
         <form className="form" onSubmit={submit}>
           <label>
-            Email
+            {t("Email")}
             <input
               type="email"
               required
@@ -90,7 +93,7 @@ export default function LoginPage() {
           </label>
           {mode !== "forgot" && (
             <label>
-              Password
+              {t("Password")}
               <input
                 type="password"
                 required
@@ -103,29 +106,40 @@ export default function LoginPage() {
               />
             </label>
           )}
-          {isRegister && <p className="hint">At least 8 characters.</p>}
+          {isRegister && <p className="hint">{t("At least 8 characters.")}</p>}
           {/* The same message whether or not the account exists. */}
           {mailed && mode === "forgot" && (
             <p className="hint" role="status">
-              If there's an account with that email, a link is on its way. It works for an hour.
+              {t("If there's an account with that email, a link is on its way. It works for an hour.")}
             </p>
           )}
           <ErrorMessage error={error} />
           <button type="submit" className="primary" disabled={busy || (mode === "forgot" && mailed)}>
-            {busy ? "Please wait…" : mode === "forgot" ? "Send the link" : isRegister ? "Create account" : "Log in"}
+            {busy ? t("Please wait…") : mode === "forgot" ? t("Send the link") : isRegister ? t("Create account") : t("Log in")}
           </button>
           {canReset && mode === "login" && (
             <button type="button" className="link" onClick={() => (setError(null), setMode("forgot"))}>
-              Forgot password?
+              {t("Forgot password?")}
             </button>
           )}
           {mode === "forgot" && (
             <button type="button" className="link" onClick={() => (setError(null), setMailed(false), setMode("login"))}>
-              Back to log in
+              {t("Back to log in")}
             </button>
           )}
         </form>
       </div>
+      {/* Before logging in there's no menu, so the language is chosen here. */}
+      <label className="login-language">
+        <span aria-hidden="true">🌐</span>
+        <select value={language} onChange={(e) => setLanguage(e.target.value)} aria-label={t("Language")}>
+          {Object.entries(LANGUAGES).map(([code, name]) => (
+            <option key={code} value={code}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
     </main>
   );
 }

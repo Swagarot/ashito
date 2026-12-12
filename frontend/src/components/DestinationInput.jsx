@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { getLanguage } from "../settings.js";
+import { t } from "../i18n.js";
 
 // "Where to?": a text box that suggests places (countries, cities, regions)
 // from the backend's place search as you type. Picking one gives the trip a
@@ -51,7 +52,7 @@ export default function DestinationInput({ value, onChange }) {
   return (
     <div className="destination">
       <input
-        placeholder="e.g. Japan, Lisbon, Kyoto"
+        placeholder={t("e.g. Japan, Lisbon, Kyoto")}
         autoComplete="off"
         role="combobox"
         aria-expanded={open && suggestions.length > 0}
