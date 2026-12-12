@@ -10,6 +10,7 @@ import { formatDay, formatRange } from "../dates.js";
 import { EXPENSE_CATEGORIES, categoryIcon } from "./categories.js";
 import { formatMoney, totals } from "./currency.js";
 import { sketchMap } from "./export.js";
+import { MAP_CREDIT } from "./mapCredit.js";
 import { personName } from "./people.js";
 import { coverUrl } from "./photos.js";
 import { balances, settleUp } from "./split.js";
@@ -24,7 +25,11 @@ function minutes(seconds) {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-export default function TripDocument({ trip, rates, routeFor, images = {}, meId = null, exportedAt = new Date() }) {
+// mapImage: a picture of the real map for the sketch's area (mapImage.js), or
+// null for the plain sketch.
+export default function TripDocument({
+  trip, rates, routeFor, images = {}, meId = null, exportedAt = new Date(), mapImage = null,
+}) {
   const img = (url) => (url ? (images[url] ?? url) : null);
   const days = trip.days ?? [];
   const lodgings = trip.lodgings ?? [];
@@ -54,6 +59,20 @@ export default function TripDocument({ trip, rates, routeFor, images = {}, meId 
         <figure className="doc-map">
           <svg viewBox={`0 0 ${map.width} ${map.height}`} role="img" aria-label="Map of the trip's route">
             <rect width={map.width} height={map.height} rx="12" className="doc-map-bg" />
+            {mapImage && (
+              <>
+                <clipPath id="doc-map-clip">
+                  <rect width={map.width} height={map.height} rx="12" />
+                </clipPath>
+                <image
+                  href={mapImage}
+                  width={map.width}
+                  height={map.height}
+                  preserveAspectRatio="none"
+                  clipPath="url(#doc-map-clip)"
+                />
+              </>
+            )}
             {map.lines.map((line, i) =>
               line.length > 1 ? (
                 <polyline key={`l${i}`} points={line.map((p) => p.join(",")).join(" ")} stroke={dayColor(i)} />
@@ -89,6 +108,7 @@ export default function TripDocument({ trip, rates, routeFor, images = {}, meId 
                 <i style={{ background: dayColor(i) }} /> Day {i + 1}
               </span>
             ))}
+            {mapImage && <span className="doc-map-credit">{MAP_CREDIT}</span>}
           </figcaption>
         </figure>
       )}

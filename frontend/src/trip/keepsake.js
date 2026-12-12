@@ -65,11 +65,11 @@ async function embedImages(urls, onProgress) {
 
 const escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-export async function buildKeepsake(trip, { rates, routeFor, meId, onProgress } = {}) {
+export async function buildKeepsake(trip, { rates, routeFor, meId, onProgress, mapImage = null } = {}) {
   const images = await embedImages(imageUrls(trip), onProgress);
   // React escapes all text it renders, so trip names and notes can't inject
   // markup into the file.
-  const body = renderToStaticMarkup(createElement(TripDocument, { trip, rates, routeFor, images, meId }));
+  const body = renderToStaticMarkup(createElement(TripDocument, { trip, rates, routeFor, images, meId, mapImage }));
   return `<!doctype html>
 <html lang="en">
 <head>

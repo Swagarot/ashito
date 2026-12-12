@@ -4,7 +4,7 @@ import { api } from "../api.js";
 import { ErrorMessage } from "../components/common.jsx";
 import { useStore } from "../store/hooks.js";
 import { refreshList, refreshTrip } from "../store/store.js";
-import { aiActivity, aiProgress, changedTrip, chatItems, parseAnswer } from "./chat.js";
+import { aiActivity, aiProgress, changedTrip, chatItems, parseAnswer, plannedLastTurn } from "./chat.js";
 import {
   setAiFollow,
   storedModel,
@@ -41,7 +41,9 @@ const TRIP_EXAMPLES = [
   "Check the weather and move outdoor stops off rainy days",
 ];
 
-export default function AiChat({ tripId = null, onClose = null, onActivity = null }) {
+// onPlanned: called when a request that added days, stops or stays finishes
+// (the trip page opens the itinerary). onShowPlan: the hint's button.
+export default function AiChat({ tripId = null, onClose = null, onActivity = null, onPlanned = null, onShowPlan = null }) {
   const [session, setSession] = useState(null); // the session, without its steps
   const [steps, setSteps] = useState([]);
   const [text, setText] = useState("");
@@ -119,6 +121,13 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
     const timer = setInterval(() => load(session.id).catch(setError), POLL_MS);
     return () => clearInterval(timer);
   }, [running, session?.id, load]);
+
+  // A request that planned something just finished: say where to look.
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !running && plannedLastTurn(steps)) onPlanned?.();
+    wasRunning.current = running;
+  }, [running, steps, onPlanned]);
 
   // The clock under the chat ticks while it works.
   useEffect(() => {
@@ -336,6 +345,14 @@ export default function AiChat({ tripId = null, onClose = null, onActivity = nul
           </div>
         )}
         {session?.status === "failed" && session.error && <p className="error">{session.error}</p>}
+        {onShowPlan && !running && session?.status !== "confirm" && plannedLastTurn(steps) && (
+          <p className="ai-plan-hint">
+            The full plan is in your itinerary (☰ at the top).{" "}
+            <button type="button" className="link" onClick={onShowPlan}>
+              Show the itinerary
+            </button>
+          </p>
+        )}
       </div>
 
       <form className="ai-compose" onSubmit={submit}>

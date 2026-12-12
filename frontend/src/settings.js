@@ -168,3 +168,46 @@ export function useRouteLines() {
     getRouteLines,
   );
 }
+
+// --- Tips -------------------------------------------------------------------------
+// Small notes pointing at things a new user might miss (where the itinerary
+// is, what the search bar does). Each goes away with "Got it"; the menu's
+// "Show tips" turns them all off, or back on (showing every one again).
+// Per device.
+const TIPS_KEY = "ashito.tips"; // "off" = no tips
+const SEEN_KEY = "ashito.tips.seen"; // ["menu", ...] dismissed ones
+const tipsListeners = new Set();
+let tips = (() => {
+  try {
+    return {
+      on: localStorage.getItem(TIPS_KEY) !== "off",
+      seen: JSON.parse(localStorage.getItem(SEEN_KEY) || "[]"),
+    };
+  } catch {
+    return { on: true, seen: [] };
+  }
+})();
+
+function saveTips(next) {
+  tips = next;
+  try {
+    localStorage.setItem(TIPS_KEY, next.on ? "on" : "off");
+    localStorage.setItem(SEEN_KEY, JSON.stringify(next.seen));
+  } catch {
+    // applies until reload
+  }
+  tipsListeners.forEach((l) => l());
+}
+
+export const setTipsOn = (on) => saveTips({ on, seen: on ? [] : tips.seen });
+export const dismissTip = (id) => saveTips({ ...tips, seen: [...new Set([...tips.seen, id])] });
+
+export function useTips() {
+  return useSyncExternalStore(
+    (l) => {
+      tipsListeners.add(l);
+      return () => tipsListeners.delete(l);
+    },
+    () => tips,
+  );
+}

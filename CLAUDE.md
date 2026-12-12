@@ -154,6 +154,31 @@ repo's git config); never the personal email.
   off, 3 empty days): 2:44 searching, then all days in 5 s, then ~3 min
   more "finishing up" (checks, notes, answer); so the guess jumps when a
   model researches first and writes in a burst.
+- New-user pass (2026-12-12, Roye: the itinerary on the left isn't obvious,
+  maps links open coordinates, the PDF map is blank):
+  - After an AI request that added days/stops/stays (`plannedLastTurn`),
+    the drawer opens on the itinerary on wide screens; the chat shows "The
+    full plan is in your itinerary" + "Show the itinerary" (on phones it
+    swaps the chat's sheet for the itinerary's).
+  - Tips (`components/Tip.jsx`, settings.js `useTips`): one at a time under
+    the search bar ("menu", then "search"), "Got it" each; menu "Show tips"
+    turns them off, or on again with all shown again. localStorage
+    `ashito.tips`, `ashito.tips.seen`.
+  - Google Maps (`export.js`): `placeQuery()` = "name, address" when there
+    is an address, else coordinates; the AI's "(choose a hotel)" stays keep
+    coordinates. One place without an address: `/maps/search/<name>/@lat,
+    lng,17z` (undocumented but long-standing).
+  - The printed map was only the SVG sketch on a pale box (lines and pins,
+    no streets), which read as blank. `trip/mapImage.js` draws the area
+    with MapLibre in a hidden box (light "liberty" style, pixelRatio 2,
+    `canvasContextAttributes.preserveDrawingBuffer`), JPEG data URL behind
+    the sketch; `sketchMap()` returns `bounds` (box corners, same Mercator)
+    so they line up. Print waits for it ("Drawing the map…"), the keepsake
+    embeds it, credit line under the map. Falls back to the sketch without
+    WebGL or after 20 s. Label helpers moved to `components/mapLabels.js`.
+  Checked in headless Chrome: both tips, drawer opening after a real
+  planning run, the PDF with streets under aligned pins. Not checked on a
+  phone-sized screen.
 - Backups: the `backup` service (`ashito-backup`, built from
   postgres:18.6-alpine so pg_dump matches; `docker/db-backup.sh`) dumps the DB daily at `BACKUP_TIME`, keeps
   `BACKUP_KEEP`, into `DATA_LOCATION/backups/ashito-db-*.dump`, and makes

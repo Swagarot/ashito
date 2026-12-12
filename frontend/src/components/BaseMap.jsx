@@ -13,6 +13,7 @@ import rtlPluginUrl from "../../node_modules/@mapbox/mapbox-gl-rtl-text/dist/map
 import { useEffect, useRef } from "react";
 import { TileLayer, useMap } from "react-leaflet";
 import { ATTRIBUTION as OSM_ATTRIBUTION, TILE_URL as OSM_TILES } from "./map.js";
+import { applyLanguage } from "./mapLabels.js";
 import { effectiveTheme, useLanguage, useTheme } from "../settings.js";
 
 // The map's background, drawn in the browser from vector tiles
@@ -47,25 +48,6 @@ function ensureRtlPlugin() {
     setRTLTextPlugin(rtlPluginUrl, true);
   } catch {
     // already set (hot reload): fine
-  }
-}
-
-// The label for every name on the map: the chosen language, else English,
-// else OpenStreetMap's Latin-script name, else the local name.
-function labelExpression(lang) {
-  const keys = lang === "en" ? ["name:en", "name_en", "name:latin", "name"] : [`name:${lang}`, "name:en", "name:latin", "name"];
-  return ["coalesce", ...keys.map((k) => ["get", k])];
-}
-
-function applyLanguage(glMap, lang) {
-  const style = glMap.getStyle();
-  if (!style) return;
-  for (const layer of style.layers) {
-    const field = layer.layout?.["text-field"];
-    // Only name labels; road numbers ("ref") stay as they are.
-    if (field && JSON.stringify(field).includes("name")) {
-      glMap.setLayoutProperty(layer.id, "text-field", labelExpression(lang));
-    }
   }
 }
 

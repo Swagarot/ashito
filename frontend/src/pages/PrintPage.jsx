@@ -7,6 +7,7 @@ import { useLanguage, useRouteLines } from "../settings.js";
 import { guessHomeCurrency, loadRates } from "../trip/currency.js";
 import { dayRouteRequest, loadRoutes } from "../trip/routes.js";
 import docCss from "../trip/trip-document.css?raw";
+import { sketchMap } from "../trip/export.js";
 import TripDocument from "../trip/TripDocument.jsx";
 
 // /trips/<id>/print: the trip as a document.
@@ -50,6 +51,27 @@ export default function PrintPage() {
   }, [days, lodgings, lang, real]);
   const routeFor = useCallback((day) => (real ? (routes[day.id] ?? null) : null), [routes, real]);
 
+  // A real map behind the sketch (trip/mapImage.js), redrawn when the area
+  // changes. "making" until it's there; printing waits for it (a PDF made
+  // before would have the plain sketch).
+  const area = days ? sketchMap(days, lodgings ?? [], (d) => routeFor(d)?.geometry) : null;
+  const areaKey = area ? JSON.stringify([area.bounds, area.width, area.height]) : null;
+  const [mapImage, setMapImage] = useState({ key: null, url: null });
+  useEffect(() => {
+    if (!areaKey) return;
+    let cancelled = false;
+    const [bounds, width, height] = JSON.parse(areaKey);
+    import("../trip/mapImage.js")
+      .then(({ renderMapImage }) => renderMapImage({ bounds, width, height, lang }))
+      .catch(() => null)
+      .then((url) => !cancelled && setMapImage({ key: areaKey, url }));
+    return () => {
+      cancelled = true;
+    };
+  }, [areaKey, lang]);
+  const mapReady = !areaKey || mapImage.key === areaKey;
+  const mapUrl = mapReady ? mapImage.url : null;
+
   async function keepsake() {
     setSaving("Collecting photos…");
     try {
@@ -59,6 +81,7 @@ export default function PrintPage() {
         rates,
         routeFor,
         meId: user?.id,
+        mapImage: mapUrl,
         onProgress: (done, total) => setSaving(`Collecting photos ${done}/${total}…`),
       });
       downloadFile(keepsakeFileName(trip.name), html);
@@ -82,8 +105,8 @@ export default function PrintPage() {
       <div className="print-toolbar">
         <Link to={`/trips/${trip.id}`}>← Back to the trip</Link>
         <span className="grow" />
-        <button className="primary" onClick={() => window.print()}>
-          Print / Save as PDF
+        <button className="primary" onClick={() => window.print()} disabled={!mapReady}>
+          {mapReady ? "Print / Save as PDF" : "Drawing the map…"}
         </button>
         <button onClick={keepsake} disabled={saving?.endsWith("…")}>
           Download keepsake
@@ -94,7 +117,7 @@ export default function PrintPage() {
         PDF: press "Print / Save as PDF" and choose "Save as PDF" as the printer. Keepsake: one .html file with
         everything inside, photos included; it opens in any browser, offline, forever.
       </p>
-      <TripDocument trip={trip} rates={rates} routeFor={routeFor} meId={user?.id} />
+      <TripDocument trip={trip} rates={rates} routeFor={routeFor} meId={user?.id} mapImage={mapUrl} />
     </main>
   );
 }

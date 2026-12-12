@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiActivity, aiProgress, changedTrip, chatItems, parseAnswer } from "./chat.js";
+import { aiActivity, aiProgress, changedTrip, chatItems, parseAnswer, plannedLastTurn } from "./chat.js";
 
 describe("chatItems", () => {
   const steps = [
@@ -153,5 +153,16 @@ describe("aiProgress (what the chat shows while the AI works)", () => {
     // Days that already had stops don't count towards the pace.
     expect(at(60, { total: 5, filled: 4, filledAtStart: 3 }).left).toBe("about 1 min left");
     expect(at(300, { total: 5, filled: 5, filledAtStart: 1 })).toMatchObject({ days: { part: 1 }, left: "finishing up" });
+  });
+});
+
+describe("plannedLastTurn", () => {
+  const tool = (seq, name, changed = true) => ({ seq, role: "tool", tool: name, changed });
+  it("is true when the last request added days, stops or stays", () => {
+    expect(plannedLastTurn([{ seq: 1, role: "user" }, tool(2, "search_places", false), tool(3, "add_stops")])).toBe(true);
+    // An earlier request planned; the last one only moved a stop.
+    expect(plannedLastTurn([{ seq: 1, role: "user" }, tool(2, "add_stops"), { seq: 3, role: "user" }, tool(4, "update_stop")])).toBe(false);
+    expect(plannedLastTurn([{ seq: 1, role: "user" }, tool(2, "add_stop", false)])).toBe(false); // it failed
+    expect(plannedLastTurn([])).toBe(false);
   });
 });

@@ -2,7 +2,17 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api.js";
 import { useAuth } from "../auth/context.js";
-import { getTheme, LANGUAGES, setLanguage, setTheme, THEMES, useLanguage, useTheme } from "../settings.js";
+import {
+  getTheme,
+  LANGUAGES,
+  setLanguage,
+  setTheme,
+  setTipsOn,
+  THEMES,
+  useLanguage,
+  useTheme,
+  useTips,
+} from "../settings.js";
 import { useSyncStatus } from "../store/hooks.js";
 
 // "Change password" in the menu: opens a small form. Changing it logs out
@@ -77,6 +87,7 @@ export default function AppMenu({ onNavigate }) {
   const language = useLanguage();
   useTheme(); // re-render when the theme changes
   const theme = getTheme();
+  const tips = useTips();
 
   // Logging out wipes this device's copy, including changes not yet synced.
   const confirmLogout = (end = logout) => {
@@ -112,6 +123,11 @@ export default function AppMenu({ onNavigate }) {
           ))}
         </div>
       </div>
+      <label className="menu-item" title="Small notes that point out where things are">
+        <span aria-hidden="true">💡</span>
+        <span className="menu-label">Show tips</span>
+        <input type="checkbox" checked={tips.on} onChange={(e) => setTipsOn(e.target.checked)} />
+      </label>
       {user && (
         <div className="menu-item menu-account">
           <span aria-hidden="true">👤</span>

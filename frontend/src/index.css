@@ -729,6 +729,51 @@ button.more[aria-expanded="true"] {
 .top-search-bar input:focus-visible {
   outline: none;
 }
+/* Tips (components/Tip.jsx): a note with a little arrow pointing up at the
+   thing it's about. */
+.tip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.88rem;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+}
+.tip p {
+  margin: 0;
+}
+.tip button.link {
+  color: #fff;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.tip-under::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 18px;
+  width: 12px;
+  height: 12px;
+  background: var(--accent);
+  transform: rotate(45deg);
+}
+.side-right .tip-under::before {
+  left: auto;
+  right: 18px;
+}
+.ai-plan-hint {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  font-size: 0.875rem;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+}
 .top-search-results {
   max-height: min(70svh, 560px);
   overflow-y: auto;

@@ -18,7 +18,7 @@ import { useTripView } from "../trip/context.js";
 //     place goes (a day, or Ideas). After adding it resets for the next one.
 export default function PlaceSearch({
   near, onAdd, onCustom, onCancel, initialQuery = "", addLabel = "Add to day",
-  compact = false, leading = null, targets = null,
+  compact = false, leading = null, targets = null, below = null,
 }) {
   const { online } = useStore();
   const { setPreview } = useTripView();
@@ -144,6 +144,8 @@ export default function PlaceSearch({
           )}
         </div>
         {done && !open && <div className="top-search-done" role="status">✓ {done}</div>}
+        {/* compact only: e.g. a tip pointing at the bar (hidden while results show) */}
+        {!open && below}
         {open && (
           <div className="top-search-results">
             {error && <p className="error">{error.message}</p>}

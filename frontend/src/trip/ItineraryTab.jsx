@@ -32,7 +32,7 @@ import { categoryIcon } from "./categories.js";
 import Memories, { Stars } from "./Memories.jsx";
 import { coverUrl } from "./photos.js";
 import Stays from "./Stays.jsx";
-import { googleMapsDayUrl } from "./export.js";
+import { googleMapsDayUrl, googleMapsPlaceUrl } from "./export.js";
 import { dayEnds, dayPoints } from "./stays.js";
 import { useTripView } from "./context.js";
 import { describe as describeWeather } from "./weather.js";
@@ -68,11 +68,6 @@ function movedIds(items, index, delta) {
   const ids = items.map((item) => item.id);
   [ids[index], ids[index + delta]] = [ids[index + delta], ids[index]];
   return ids;
-}
-
-function mapsUrl(stop) {
-  const query = stop.lat != null ? `${stop.lat},${stop.lng}` : stop.address || stop.name;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
 export default function ItineraryTab({ trip, near }) {
@@ -481,7 +476,7 @@ function Stop({ stop, index, day, days, previous, leg }) {
         </button>
         <Thumb place={stop} number={index + 1} />
         <div className="stop-body">
-          <a className="stop-name" href={mapsUrl(stop)} target="_blank" rel="noreferrer">
+          <a className="stop-name" href={googleMapsPlaceUrl(stop)} target="_blank" rel="noreferrer">
             {stop.name}
           </a>
           {stop.ai_session_id && (

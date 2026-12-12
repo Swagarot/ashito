@@ -10,13 +10,41 @@ import { dayPoints } from "./stays.js";
 const GOOGLE_MODES = { walk: "walking", bike: "bicycling", drive: "driving", transit: "transit" };
 const MAX_WAYPOINTS = 9;
 
+// How Google Maps should find a place. Coordinates alone open a dropped pin
+// ("50.0541, 19.9354"), not the place with its reviews and opening hours; its
+// name with the address ("Wawel Castle, Wawel 5, Kraków") opens the place.
+// So: name + address when there is an address. Coordinates when there isn't
+// (a bare name could match a namesake anywhere), and for the AI's
+// placeholder stays ("Krakow: central area (choose a hotel)"), which aren't a
+// place Google knows.
+export function placeQuery(p) {
+  const name = (p.name ?? "").trim();
+  const address = (p.address ?? "").trim();
+  const placeholder = /\(choose a hotel\)/i.test(name);
+  if (address && !placeholder) {
+    return name && !address.toLowerCase().startsWith(name.toLowerCase()) ? `${name}, ${address}` : address;
+  }
+  if (p.lat != null) return `${p.lat},${p.lng}`;
+  return name || address;
+}
+
+// One place in Google Maps. Without an address, the name searched around the
+// place's position (the "/search/<name>/@lat,lng,zoom" form: not in the
+// documented Maps URLs, but long-standing and what Google itself links to),
+// so it still opens the place rather than a pin.
+export function googleMapsPlaceUrl(p) {
+  const name = (p.name ?? "").trim();
+  if (!(p.address ?? "").trim() && name && p.lat != null && !/\(choose a hotel\)/i.test(name)) {
+    return `https://www.google.com/maps/search/${encodeURIComponent(name)}/@${p.lat},${p.lng},17z`;
+  }
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(placeQuery(p))}`;
+}
+
 export function googleMapsDayUrl(day, lodgings = []) {
   const points = dayPoints(day, lodgings);
   if (points.length === 0) return null;
-  const at = (p) => `${p.lat},${p.lng}`;
-  if (points.length === 1) {
-    return { url: `https://www.google.com/maps/search/?api=1&query=${at(points[0])}`, truncated: false };
-  }
+  const at = placeQuery;
+  if (points.length === 1) return { url: googleMapsPlaceUrl(points[0]), truncated: false };
   const middle = points.slice(1, -1);
   const params = new URLSearchParams({
     api: "1",
@@ -55,9 +83,16 @@ export function sketchMap(days, lodgings, lineFor, { width = 640, height = 360, 
     round(width / 2 + (x - (minX + maxX) / 2) * scale),
     round(height / 2 - (y - (minY + maxY) / 2) * (180 / Math.PI) * scale),
   ];
+  // The box's corners as [lng, lat]: where a real map behind it must cover.
+  const toLngLat = (px, py) => {
+    const lng = (minX + maxX) / 2 + (px - width / 2) / scale;
+    const y = (minY + maxY) / 2 - (py - height / 2) / ((180 / Math.PI) * scale);
+    return [lng, (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * (180 / Math.PI)];
+  };
   return {
     width,
     height,
+    bounds: [toLngLat(0, height), toLngLat(width, 0)], // [south-west, north-east]
     lines: lines.map((l) => l.map(toBox)),
     pins: pins.map((p) => p.map(toBox)),
     stays: stays.map(toBox),

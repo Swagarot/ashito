@@ -228,3 +228,11 @@ export function aiProgress({ startedAt, now, total = 0, filled = 0, filledAtStar
   }
   return { elapsed, days, left };
 }
+
+// Did the AI's last turn plan something (add days, stops or stays)? Then the
+// chat points at the itinerary, and on wide screens the drawer opens.
+const PLANNING = new Set(["add_day", "add_stop", "add_stops", "add_stay", "create_trip"]);
+export function plannedLastTurn(steps) {
+  const start = steps.findLastIndex((s) => s.role === "user");
+  return steps.slice(start + 1).some((s) => s.role === "tool" && s.changed && PLANNING.has(s.tool));
+}

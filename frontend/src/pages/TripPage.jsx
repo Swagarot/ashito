@@ -20,6 +20,7 @@ import { RTL_LANGUAGES, useLanguage, useRouteLines } from "../settings.js";
 import { dayRouteRequest, loadRoutes } from "../trip/routes.js";
 import { cellKey, dayLocation, dayWeather, loadForecast } from "../trip/weather.js";
 import WeatherTab from "../trip/WeatherTab.jsx";
+import Tip from "../components/Tip.jsx";
 
 // Map-first trip page, laid out like Google Maps: the map fills the screen, a
 // search bar floats on top (quick add), and everything else lives in a drawer
@@ -38,7 +39,9 @@ const TABS = [
 // What the AI is doing, for the map (ai/chat.js aiActivity): nothing yet.
 const NO_AI = { cursor: null, ghosts: [], touched: [] };
 
-const NO_STAYS = []; // a stable empty list (a new [] each render would re-run effects)
+const NO_STAYS = [];
+// The trip page's tips, in the order they're shown (one at a time).
+const TIPS = ["menu", "search"]; // a stable empty list (a new [] each render would re-run effects)
 
 const isDesktop = () => window.matchMedia("(min-width: 900px)").matches;
 
@@ -177,6 +180,20 @@ export default function TripPage() {
     },
     [trip],
   );
+  // The AI finished planning: show the itinerary. On wide screens it opens by
+  // itself (next to the chat); on phones the chat's button does it, swapping
+  // the chat's sheet for the itinerary's.
+  const showPlan = useCallback(() => {
+    if (!isDesktop()) setAiOpen(false);
+    setTab("itinerary");
+    setOpen(true);
+  }, [setAiOpen]);
+  const onPlanned = useCallback(() => {
+    if (isDesktop()) {
+      setTab("itinerary");
+      setOpen(true);
+    }
+  }, []);
   // Changing the trip through the AI needs the same rights as by hand.
   const canAsk = Boolean(ai?.enabled && online && trip && trip.role !== "viewer");
   const aiPanel = canAsk && aiOpen;
@@ -251,6 +268,27 @@ export default function TripPage() {
           targets={readOnly ? null : targets}
           addLabel="Add"
           onAdd={readOnly ? null : quickAdd}
+          below={
+            <>
+              <Tip id="menu" order={TIPS} when={!open} className="tip-under">
+                {isDesktop() ? (
+                  <>
+                    <strong>☰ opens your itinerary:</strong> the days and their stops, ideas, costs, notes and weather.
+                  </>
+                ) : (
+                  <>
+                    <strong>Your itinerary is in the panel at the bottom:</strong> drag it up, or tap ☰. Days, stops,
+                    ideas, costs, notes and weather.
+                  </>
+                )}
+              </Tip>
+              {!readOnly && (
+                <Tip id="search" order={TIPS} when={!open} className="tip-under">
+                  <strong>Search a place</strong> to add it to a day, your ideas or where you're staying.
+                </Tip>
+              )}
+            </>
+          }
           leading={
             <>
               <button
@@ -288,7 +326,14 @@ export default function TripPage() {
                 keeps showing what it does. */}
             <aside className={`ai-side${aiOpen ? "" : " hidden"}`} aria-label="AI assistant" aria-hidden={!aiOpen}>
               <Suspense fallback={<p className="muted">Loading…</p>}>
-                <AiChat key={trip.id} tripId={trip.id} onClose={() => setAiOpen(false)} onActivity={setAiNow} />
+                <AiChat
+                  key={trip.id}
+                  tripId={trip.id}
+                  onClose={() => setAiOpen(false)}
+                  onActivity={setAiNow}
+                  onPlanned={onPlanned}
+                  onShowPlan={open ? null : showPlan /* no hint while it's already open */}
+                />
               </Suspense>
             </aside>
             {!aiOpen && (

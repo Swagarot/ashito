@@ -80,6 +80,10 @@
 .doc-map-bg {
   fill: #eef3f2;
 }
+.doc-map-credit {
+  flex-basis: 100%;
+  font-size: 0.7rem;
+}
 .doc-map polyline {
   fill: none;
   stroke-width: 3.5;
